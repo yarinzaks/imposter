@@ -48,6 +48,10 @@ const SHOTS = process.env.SHOTS;
   // 1. סיבוב מלא: 4 שחקנים, מתחזה נתפס ולא מנחש
   const P = ['דנה', 'יוסי', 'נועה', 'איתי'];
   await setup(P, 1);
+  assert.equal((await game()).timerOn, false, 'timer is off by default');
+  assert.equal(await page.locator('[data-k="time"]').count(), 0, 'no minutes stepper while timer off');
+  await click('timer');
+  assert.equal(await page.locator('[data-k="time"]').count(), 2, 'stepper appears when timer on');
   await shot('2-setup');
   await goto('cats');
   await shot('2b-cats');
@@ -142,7 +146,6 @@ const SHOTS = process.env.SHOTS;
   assert.equal((await game()).imposters, 3);
   assert.ok(await page.isDisabled('[data-k="imp"][data-v="1"]'), 'max imposters for 7 is 3');
   await click('hint');
-  for (let i = 0; i < 3; i++) await page.click('[data-k="time"][data-v="-1"]');
   await goto('cats');
   await click('start');
   seen = await reveal(7);

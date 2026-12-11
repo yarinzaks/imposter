@@ -24,6 +24,7 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; margin: 0; }
+html { overflow-x: hidden; }
 body {
   font-family: var(--body);
   color: var(--ink);
@@ -153,7 +154,7 @@ input[type=text]:focus { outline: none; border-bottom: 2px solid var(--red); }
 
 .pass-name { font-family: var(--display); font-weight: 700; font-size: 4.2rem; line-height: .9; color: var(--red); word-break: break-word; }
 .secret {
-  position: relative; width: 100%; min-height: 270px; padding: 30px 20px 26px;
+  position: relative; width: 100%; min-height: min(270px, 36dvh); margin-top: 22px; padding: 30px 20px 26px;
   background: var(--card); border: 2px solid var(--ink); border-radius: 6px 22px 14px 14px;
   box-shadow: 6px 6px 0 var(--ink);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
@@ -214,3 +215,17 @@ input[type=text]:focus { outline: none; border-bottom: 2px solid var(--red); }
 .sheet li::before { content: counter(s); position: absolute; inset-inline-start: 0; top: 0; width: 30px; height: 30px; border: 2px solid var(--ink); border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: 1.25rem; line-height: 1; padding-top: 2px; }
 .err { color: var(--red); font-weight: 700; text-align: center; min-height: 1.3em; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* מסכים קטנים */
+@media (max-width: 360px), (max-height: 620px) {
+  .logo-svg { width: 140px; height: 140px; }
+  .hero .stamp { left: -52px; top: 2px; font-size: 1.15rem; }
+  h1 { font-size: 5rem; }
+  h2 { font-size: 2.3rem; }
+  .pass-name { font-size: 3.2rem; }
+  .secret .big { font-size: 3.4rem; }
+  .secret .stamp { font-size: 2.1rem; }
+  .ic-xl { width: 72px; height: 72px; }
+  .timer { font-size: 6.4rem; }
+  .screen { gap: 12px; }
+}

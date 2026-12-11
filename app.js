@@ -12,6 +12,7 @@
     players: ['', '', '', ''],
     imposters: 1,
     hint: true,
+    timerOn: false, // הגבלת זמן לדיון — כבויה כברירת מחדל
     timerMin: 3,
     cats: CATS.map(function (c) { return c.id; }),
     scores: {},
@@ -27,7 +28,8 @@
       if (!d) return;
       if (Array.isArray(d.players) && d.players.length >= MIN_PLAYERS) S.players = d.players.slice(0, MAX_PLAYERS).map(String);
       if (typeof d.hint === 'boolean') S.hint = d.hint;
-      if (d.timerMin >= 0 && d.timerMin <= 10) S.timerMin = d.timerMin | 0;
+      if (d.timerMin >= 1 && d.timerMin <= 10) S.timerMin = d.timerMin | 0;
+      if (typeof d.timerOn === 'boolean') S.timerOn = d.timerOn;
       if (Array.isArray(d.cats)) {
         var valid = d.cats.filter(function (id) { return CATS.some(function (c) { return c.id === id; }); });
         if (valid.length) S.cats = valid;
@@ -40,7 +42,7 @@
   function save() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
-        players: S.players, imposters: S.imposters, hint: S.hint, timerMin: S.timerMin,
+        players: S.players, imposters: S.imposters, hint: S.hint, timerOn: S.timerOn, timerMin: S.timerMin,
         cats: S.cats, scores: S.scores, used: S.used
       }));
     } catch (e) { /* אחסון לא זמין */ }
@@ -102,7 +104,7 @@
       imps: imps,
       turn: 0, shown: false,
       starter: rand(ns.length),
-      left: S.timerMin * 60, paused: false,
+      timed: S.timerOn, left: S.timerOn ? S.timerMin * 60 : 0, paused: false,
       votes: [],
       outcome: null, deltas: {}
     };
@@ -132,7 +134,7 @@
   function stopTimer() { if (tick) { clearInterval(tick); tick = null; } }
   function runTimer() {
     stopTimer();
-    if (!S.timerMin) return;
+    if (!S.round || !S.round.timed) return;
     tick = setInterval(function () {
       var r = S.round;
       if (!r || S.screen !== 'discuss') return stopTimer();
@@ -183,7 +185,8 @@
       '<button class="btn secondary add-btn" data-a="add"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' + icon('plus') + 'הוספת שחקן</button></div>' +
       '<div class="panel">' +
       setting('מתחזים', 'עד ' + maxImposters() + ' לפי מספר השחקנים', stepper('imp', S.imposters, S.imposters <= 1, S.imposters >= maxImposters())) +
-      setting('זמן דיון', 'דקות לסיבוב', stepper('time', S.timerMin ? S.timerMin + ' דק׳' : 'ללא', S.timerMin <= 0, S.timerMin >= 10)) +
+      setting('הגבלת זמן', 'שעון עצר לדיון — לא חובה', '<button class="switch' + (S.timerOn ? ' on' : '') + '" data-a="timer" role="switch" aria-checked="' + S.timerOn + '" aria-label="הגבלת זמן"></button>') +
+      (S.timerOn ? setting('זמן דיון', 'דקות לסיבוב', stepper('time', S.timerMin + ' דק׳', S.timerMin <= 1, S.timerMin >= 10)) : '') +
       setting('רמז למתחזה', 'המתחזה רואה את הקטגוריה', '<button class="switch' + (S.hint ? ' on' : '') + '" data-a="hint" role="switch" aria-checked="' + S.hint + '" aria-label="רמז למתחזה"></button>') +
       '</div>' +
       '<p class="err">' + esc(S.error) + '</p>' +
@@ -244,8 +247,8 @@
   };
 
   V.discuss = function () {
-    var r = S.round, over = S.timerMin && r.left === 0;
-    var timer = S.timerMin
+    var r = S.round, over = r.timed && r.left === 0;
+    var timer = r.timed
       ? '<div class="timer' + (r.left <= 10 ? ' low' : '') + '" id="timer">' + fmt(r.left) + '</div>' +
         (over ? '<p class="err">נגמר הזמן! מצביעים.</p>' : '<button class="btn secondary small" data-a="pause">' + (r.paused ? icon('play') + 'המשך' : icon('pause') + 'השהה') + '</button>')
       : xl('talk');
@@ -366,10 +369,11 @@
     },
     step: function (v, el) {
       if (el.dataset.k === 'imp') S.imposters = clampImposters(S.imposters + +v);
-      else S.timerMin = Math.min(10, Math.max(0, S.timerMin + +v));
+      else S.timerMin = Math.min(10, Math.max(1, S.timerMin + +v));
       save(); render();
     },
     hint: function () { S.hint = !S.hint; save(); render(); },
+    timer: function () { S.timerOn = !S.timerOn; save(); render(); },
     cat: function (v) {
       var i = S.cats.indexOf(v);
       if (i === -1) S.cats.push(v); else S.cats.splice(i, 1);
