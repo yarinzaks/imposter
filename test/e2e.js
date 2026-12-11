@@ -4,6 +4,7 @@ const path = require('path');
 const assert = require('assert');
 const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
 const SHOTS = process.env.SHOTS;
+const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
 
 (async () => {
   const browser = await chromium.launch();
@@ -12,164 +13,199 @@ const SHOTS = process.env.SHOTS;
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => m.type() === 'error' && errors.push(m.text()));
-  page.on('dialog', d => d.accept());
   const click = t => page.click(`[data-a="${t}"]`);
   const goto = v => page.click(`[data-a="go"][data-v="${v}"]`);
   const shot = async n => SHOTS && (await page.waitForTimeout(350), page.screenshot({ path: path.join(SHOTS, n + '.png') }));
   const game = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__game)));
+  const text = () => page.textContent('#app');
 
-  // עובר על שלב החשיפה ומחזיר מה כל שחקן ראה
-  async function reveal(n) {
-    const seen = [];
-    for (let i = 0; i < n; i++) {
-      assert.equal(await page.locator('.secret[data-role]').count(), 0, 'secret hidden before tap');
-      await page.waitForTimeout(360);
-      await click('show');
-      const role = await page.getAttribute('.secret', 'data-role');
-      const word = role === 'civ' ? await page.textContent('#secret-word') : null;
-      const text = await page.textContent('.secret');
-      seen.push({ role, word, text });
-      if (i === 0) await shot(role === 'imp' ? '3-imposter' : '3-word');
-      await page.waitForTimeout(360);
-      await click('next');
-    }
-    return seen;
-  }
   async function setup(names, imps) {
     await page.goto(URL);
     await page.evaluate(() => localStorage.clear());
     await page.goto(URL);
-    await shot('1-home');
     await goto('setup');
     while (await page.locator('input[type=text]').count() < names.length) await click('add');
     while (await page.locator('input[type=text]').count() > names.length) await page.click('[data-a="rm"][data-v="0"]');
     for (let i = 0; i < names.length; i++) await page.fill(`input[data-i="${i}"]`, names[i]);
     for (let i = 1; i < imps; i++) await page.click('[data-k="imp"][data-v="1"]');
   }
+  // כל שחקן בתורו מקבל את המכשיר, רואה את הכרטיס ומסתיר
+  async function reveal(names, from = 0) {
+    const seen = [];
+    for (let i = from; i < names.length; i++) {
+      assert.ok((await page.textContent('.pass-name')).includes(names[i]), 'device goes to ' + names[i]);
+      assert.equal(await page.locator('.secret[data-role]').count(), 0, 'secret hidden before tap');
+      await page.waitForTimeout(GAP);
+      await click('show');
+      const role = await page.getAttribute('.secret', 'data-role');
+      seen.push({ role, word: role === 'civ' ? await page.textContent('#secret-word') : null, text: await page.textContent('.secret') });
+      if (i === 0) await shot(role === 'imp' ? '3-imposter' : '3-word');
+      await page.waitForTimeout(GAP);
+      await click('next');
+    }
+    return seen;
+  }
+  async function revealImposter() { await click('askreveal'); await click('revealyes'); }
 
-  // 1. סיבוב מלא: 4 שחקנים, מתחזה נתפס ולא מנחש
+  // 1. ברירות מחדל + סיבוב מלא על מכשיר אחד
   const P = ['דנה', 'יוסי', 'נועה', 'איתי'];
+  await page.goto(URL);
+  await shot('1-home');
   await setup(P, 1);
-  assert.equal((await game()).timerOn, false, 'timer is off by default');
+  let g = await game();
+  assert.equal(g.timerOn, false, 'timer off by default');
+  assert.equal(g.hint, true, 'hint on by default');
   assert.equal(await page.locator('[data-k="time"]').count(), 0, 'no minutes stepper while timer off');
-  await click('timer');
-  assert.equal(await page.locator('[data-k="time"]').count(), 2, 'stepper appears when timer on');
   await shot('2-setup');
   await goto('cats');
   await shot('2b-cats');
   await click('start');
-  let seen = await reveal(4);
+  let seen = await reveal(P);
+  g = await game();
   assert.equal(seen.filter(s => s.role === 'imp').length, 1, 'exactly one imposter');
-  const words = new Set(seen.filter(s => s.role === 'civ').map(s => s.word));
-  assert.equal(words.size, 1, 'all civilians see same word');
-  let g = await game();
-  assert.equal([...words][0], g.round.word);
-  assert.ok(seen.find(s => s.role === 'imp').text.includes(g.round.cat.name), 'hint shows category');
-  assert.ok(!seen.find(s => s.role === 'imp').text.includes(g.round.word) || g.round.word === g.round.cat.name, 'imposter never sees word');
+  assert.deepEqual([...new Set(seen.filter(s => s.role === 'civ').map(s => s.word))], [g.round.word], 'all others see the same word');
+  const impCard = seen.find(s => s.role === 'imp').text;
+  assert.ok(impCard.includes('רמז') && impCard.includes(g.round.cat.name), 'imposter gets the hint');
+  assert.ok(!impCard.includes(g.round.word), 'imposter never sees the word');
+
+  // אחרי האחרון: "התחל משחק", ורק אז מוצג מי פותח
+  assert.equal(g.screen, 'ready');
+  assert.equal(await page.locator('#starter').count(), 0, 'opener not shown before start');
+  await shot('4-ready');
+  await click('begin');
+  g = await game();
   assert.equal(g.screen, 'discuss');
-  await shot('4-discuss');
+  assert.equal(await page.textContent('#starter'), P[g.round.starter], 'opener is shown');
+  assert.equal(await page.locator('#timer').count(), 0, 'no timer unless chosen');
+  assert.equal(await page.locator('[data-a="vote"], [data-a="accuse"]').count(), 0, 'no suspect marking step');
+  await shot('5-discuss');
 
-  // טיימר: יורד, נעצר בהשהיה
-  const t0 = (await game()).round.left;
-  await page.waitForTimeout(2200);
-  const t1 = (await game()).round.left;
-  assert.ok(t0 - t1 >= 1 && t0 - t1 <= 3, 'timer ticks');
-  await click('pause');
-  await page.waitForTimeout(1500);
-  assert.equal((await game()).round.left, t1, 'timer pauses');
-  await click('pause');
-  await page.evaluate(() => { window.__game.round.left = 1; });
-  await page.waitForTimeout(1600);
-  assert.equal((await game()).round.left, 0);
-  assert.ok((await page.textContent('#app')).includes('נגמר הזמן'), 'time-up message');
-
-  await goto('vote');
-  assert.ok(await page.isDisabled('[data-a="accuse"]'), 'cannot accuse with no vote');
-  const imp = g.round.imps[0];
-  await page.click(`[data-a="vote"][data-v="${imp}"]`);
-  await shot('5-vote');
-  await click('accuse');
-  assert.equal((await game()).screen, 'guess');
-  await shot('6-guess');
-  await page.click('[data-a="guess"][data-v="0"]');
-  assert.equal(await page.getAttribute('.result-banner', 'data-winner'), 'civ');
-  await shot('7-result');
+  // חשיפה: אפשר להתחרט, ואז רואים מי המתחזה ומה המילה
+  await click('askreveal');
+  await click('close');
+  assert.equal((await game()).screen, 'discuss', 'cancel keeps the round going');
+  await revealImposter();
   g = await game();
-  P.forEach((n, i) => assert.equal(g.scores[n] || 0, i === imp ? 0 : 1, 'civ scoring ' + n));
+  assert.equal(g.screen, 'result');
+  assert.equal(await page.textContent('#imp-names'), P[g.round.imps[0]]);
+  assert.equal(await page.textContent('#result-word'), g.round.word);
+  assert.deepEqual(g.scores, {}, 'no points until the group decides');
+  await shot('6-reveal');
 
-  // 2. סיבוב נוסף: האשמה שגויה → המתחזה מנצח (+2), מילה חדשה
-  const prevWord = g.round.word;
+  // ניקוד אופציונלי: הקבוצה ניצחה → נקודה לכל שחקן רגיל, פעם אחת בלבד
+  await page.click('[data-a="win"][data-v="civ"]');
+  assert.equal(await page.locator('[data-a="win"]').count(), 0, 'winner can be chosen once');
+  g = await game();
+  const imp1 = g.round.imps[0];
+  P.forEach((n, i) => assert.equal(g.scores[n] || 0, i === imp1 ? 0 : 1, 'civ scoring ' + n));
+  assert.equal(await page.locator('.score-row').count(), 4);
+  await shot('7-scored');
+
+  // 2. סיבוב שני: מילה חדשה, המתחזה ניצח → 2 נקודות
+  const prev = g.round.word;
   await click('start');
-  await reveal(4);
+  await reveal(P);
+  await click('begin');
+  await revealImposter();
   g = await game();
-  assert.notEqual(g.round.word, prevWord, 'no word repeat');
-  const before = { ...g.scores };
-  const imp2 = g.round.imps[0];
-  const wrong = [0, 1, 2, 3].find(i => i !== imp2);
-  await goto('vote');
-  await page.click(`[data-a="vote"][data-v="${wrong}"]`);
-  await click('accuse');
-  assert.equal(await page.getAttribute('.result-banner', 'data-winner'), 'imp');
+  assert.notEqual(g.round.word, prev, 'no word repeat');
+  const before = { ...g.scores }, imp2 = g.round.imps[0];
+  await page.click('[data-a="win"][data-v="imp"]');
   g = await game();
-  assert.equal(g.scores[P[imp2]], (before[P[imp2]] || 0) + 2, 'imposter +2');
-  P.forEach((n, i) => i !== imp2 && assert.equal(g.scores[n] || 0, before[n] || 0));
+  P.forEach((n, i) => assert.equal(g.scores[n] || 0, (before[n] || 0) + (i === imp2 ? 2 : 0), 'imp scoring ' + n));
 
-  // 3. המתחזה נתפס אבל מנחש נכון
+  // 3. סיבוב שלישי בלי לסמן מנצח — הניקוד לא משתנה
   await click('start');
-  await reveal(4);
-  g = await game();
-  await goto('vote');
-  await page.click(`[data-a="vote"][data-v="${g.round.imps[0]}"]`);
-  await click('accuse');
-  await page.click('[data-a="guess"][data-v="1"]');
-  assert.equal(await page.getAttribute('.result-banner', 'data-winner'), 'imp');
+  await reveal(P);
+  await click('begin');
+  await revealImposter();
+  const kept = (await game()).scores;
+  await click('start');
+  assert.deepEqual((await game()).scores, kept, 'skipping the winner leaves scores alone');
 
-  // 4. שמירה אחרי רענון + טבלת ניקוד
-  const saved = (await game()).scores;
+  // 4. שמירה: רענון באמצע חלוקת הכרטיסים, במסך "התחל משחק" ובדיון
+  await page.waitForTimeout(GAP);
+  await page.dblclick('[data-a="show"]');
+  g = await game();
+  assert.equal(g.round.turn, 0, 'double tap does not skip a player');
+  assert.equal(g.round.shown, true, 'double tap leaves the card open');
+  await page.waitForTimeout(GAP);
+  await page.dblclick('[data-a="next"]');
+  g = await game();
+  assert.equal(g.round.turn, 1);
+  assert.equal(g.round.shown, false, 'double tap on hide does not reveal the next player');
+  const mid = g.round;
   await page.goto(URL);
   g = await game();
-  assert.deepEqual(g.scores, saved, 'scores persist');
-  assert.deepEqual(g.players, P, 'players persist');
-  assert.equal(g.screen, 'result', 'result screen survives reload');
+  assert.equal(g.screen, 'reveal', 'round restored after reload');
+  assert.equal(g.round.word, mid.word);
+  assert.deepEqual(g.round.imps, mid.imps);
+  assert.equal(g.round.turn, 1, 'same player turn after reload');
+  await reveal(P, 1);
+  await page.goto(URL);
+  assert.equal((await game()).screen, 'ready', 'ready screen restored');
+  await click('begin');
+  await page.goto(URL);
+  g = await game();
+  assert.equal(g.screen, 'discuss');
+  assert.equal(await page.textContent('#starter'), P[g.round.starter], 'same opener after reload');
+  await revealImposter();
+  await page.goto(URL);
+  g = await game();
+  assert.equal(g.screen, 'result', 'result restored');
+  assert.deepEqual(g.scores, kept, 'scores persist');
   await goto('setup');
   await goto('home');
   await goto('scores');
   await shot('8-scores');
-  assert.ok((await page.textContent('#app')).includes('דנה'));
   await click('reset');
   await click('close');
   assert.ok(Object.keys((await game()).scores).length > 0, 'cancel keeps scores');
   await click('reset');
   await click('resetyes');
-  g = await game();
-  assert.deepEqual(g.scores, {}, 'reset clears scores');
-  assert.equal(g.screen, 'home');
+  assert.deepEqual((await game()).scores, {}, 'reset clears scores');
 
-  // 5. 7 שחקנים, 3 מתחזים, בלי רמז, בלי טיימר
+  // 5. 7 שחקנים, 3 מתחזים, בלי רמז, עם הגבלת זמן
   const P7 = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז'];
   await setup(P7, 3);
-  assert.equal((await game()).imposters, 3);
   assert.ok(await page.isDisabled('[data-k="imp"][data-v="1"]'), 'max imposters for 7 is 3');
   await click('hint');
+  await click('timer');
+  assert.equal(await page.locator('[data-k="time"]').count(), 2, 'minutes stepper appears with timer');
   await goto('cats');
   await click('start');
-  seen = await reveal(7);
-  assert.equal(seen.filter(s => s.role === 'imp').length, 3);
+  seen = await reveal(P7);
+  const imps7 = seen.filter(s => s.role === 'imp');
+  assert.equal(imps7.length, 3);
+  assert.ok(imps7.every(s => s.text.includes('אין רמז') && !s.text.includes('קטגוריה')), 'no hint when switched off');
+  assert.ok(imps7.every(s => s.text.includes('עוד 2 מתחזים')), 'imposters told how many others');
+  await click('begin');
+  const t0 = (await game()).round.left;
+  assert.equal(t0, 180);
+  await page.waitForTimeout(2200);
+  const t1 = (await game()).round.left;
+  assert.ok(t0 - t1 >= 1 && t0 - t1 <= 3, 'timer ticks');
+  await click('pause');
+  await page.waitForTimeout(1400);
+  assert.equal((await game()).round.left, t1, 'timer pauses');
+  await page.goto(URL);
+  assert.equal((await game()).round.paused, true, 'timer comes back paused after reload');
+  await click('pause');
+  await page.evaluate(() => { window.__game.round.left = 1; });
+  await page.waitForTimeout(1600);
+  assert.ok((await text()).includes('נגמר הזמן'), 'time-up message');
+  await shot('5b-timer');
+  await revealImposter();
   g = await game();
-  assert.ok(seen.filter(s => s.role === 'imp').every(s => !s.text.includes('קטגוריה')), 'no hint when off');
-  assert.equal(await page.locator('#timer').count(), 0, 'no timer');
-  await goto('vote');
-  const [a, b, c] = g.round.imps;
-  const civ = [0, 1, 2, 3, 4, 5, 6].find(i => !g.round.imps.includes(i));
-  for (const i of [a, b]) await page.click(`[data-a="vote"][data-v="${i}"]`);
-  assert.ok(await page.isDisabled('[data-a="accuse"]'), 'need 3 votes');
-  await page.click(`[data-a="vote"][data-v="${civ}"]`);
-  await click('accuse');
-  assert.equal(await page.getAttribute('.result-banner', 'data-winner'), 'imp', 'one wrong accusation = imposters escape');
+  assert.ok((await page.textContent('.result-banner')).includes('המתחזים היו'), 'plural wording');
+  const names7 = await page.textContent('#imp-names');
+  g.round.imps.forEach(i => assert.ok(names7.includes(P7[i])));
+  await page.click('[data-a="win"][data-v="imp"]');
   g = await game();
-  [a, b, c].forEach(i => assert.equal(g.scores[P7[i]], 2));
+  g.round.imps.forEach(i => assert.equal(g.scores[P7[i]], 2));
+  assert.equal(Object.keys(g.scores).length, 3);
 
-  // 6. שמות כפולים, מינימום שחקנים, קטגוריות ריקות, שם עם HTML
+  // 6. קלט בעייתי: שמות כפולים, מינימום שחקנים, בלי קטגוריות, שם עם HTML
   await setup(['<b>x</b>', 'רון', 'רון'], 1);
   assert.equal(await page.locator('[data-a="rm"]:not([disabled])').count(), 0, 'cannot go below 3');
   await goto('cats');
@@ -187,20 +223,27 @@ const SHOTS = process.env.SHOTS;
   assert.equal(g.round.cat.id, 'food', 'word from chosen category');
   assert.equal(await page.locator('.pass-name b').count(), 0, 'names are escaped');
 
-  // 7. מיצוי מאגר: כל המילים בקטגוריה יוצאות בלי חזרה, ואז המאגר מתאפס
-  const res = await page.evaluate(() => {
+  // 7. הוגנות: המתחזה והפותח מוגרלים בסיכוי שווה; מילים לא חוזרות עד שהמאגר נגמר
+  const stats = await page.evaluate(() => {
+    const G = window.__game, app = document.getElementById('app');
+    const press = a => { app.innerHTML = `<button data-a="${a}"></button>`; app.firstChild.click(); };
     const n = window.CATEGORIES.find(c => c.id === 'food').words.length;
-    const got = [];
-    for (let i = 0; i < n + 1; i++) {
-      window.__game.screen = 'result'; window.__game.round.outcome = { winner: 'civ', reason: 'caught' };
-      got.push(window.__game.round.word);
-      // מתחיל סיבוב חדש דרך הכפתור האמיתי
-      document.getElementById('app').innerHTML = '<button data-a="start"></button>';
-      document.querySelector('[data-a="start"]').click();
+    const words = [G.round.word];
+    for (let i = 1; i < n; i++) { press('start'); words.push(G.round.word); }
+    G.players = ['a', 'b', 'c', 'd', 'e']; G.imposters = 1;
+    const imp = [0, 0, 0, 0, 0], first = [0, 0, 0, 0, 0];
+    let same = 0;
+    for (let i = 0; i < 3000; i++) {
+      press('start'); imp[G.round.imps[0]]++;
+      press('begin'); first[G.round.starter]++;
+      if (G.round.starter === G.round.imps[0]) same++;
     }
-    return { n, got };
+    return { n, uniq: new Set(words).size, imp, first, same };
   });
-  assert.equal(new Set(res.got.slice(0, res.n)).size, res.n, 'no repeats until pool exhausted');
+  assert.equal(stats.uniq, stats.n, 'no repeats until pool exhausted');
+  stats.imp.forEach(c => assert.ok(c > 510 && c < 690, 'fair imposter draw: ' + stats.imp));
+  stats.first.forEach(c => assert.ok(c > 510 && c < 690, 'fair opener draw: ' + stats.first));
+  assert.ok(stats.same > 510 && stats.same < 690, 'opener is independent of the imposter: ' + stats.same);
 
   // 8. חוקים + שלמות מאגר המילים
   await page.evaluate(() => localStorage.clear());
@@ -214,63 +257,6 @@ const SHOTS = process.env.SHOTS;
   data.forEach(c => { assert.ok(c.n >= 20, c.id + ' has >=20 words'); assert.equal(c.dup, 0, c.id + ' has duplicates'); });
   const cross = await page.evaluate(() => { const all = window.CATEGORIES.flatMap(c => c.words); return all.filter((w, i) => all.indexOf(w) !== i); });
   assert.deepEqual(cross, [], 'no word appears in two categories');
-
-  // 10. לחיצה כפולה לא חושפת ולא מדלגת; רענון באמצע סיבוב משחזר אותו
-  await setup(['אורי', 'בר', 'גיא', 'דור', 'הדר'], 2);
-  await click('timer');
-  await goto('cats');
-  await click('start');
-  await page.waitForTimeout(360);
-  await page.dblclick('[data-a="show"]');
-  g = await game();
-  assert.equal(g.round.turn, 0, 'double tap does not skip a player');
-  assert.equal(g.round.shown, true, 'double tap leaves the card open');
-  await page.waitForTimeout(360);
-  await page.dblclick('[data-a="next"]');
-  g = await game();
-  assert.equal(g.round.turn, 1);
-  assert.equal(g.round.shown, false, 'double tap on hide does not reveal the next player');
-  const before10 = g.round;
-  await page.goto(URL); // רענון באמצע חלוקת התפקידים
-  g = await game();
-  assert.equal(g.screen, 'reveal', 'round restored after reload');
-  assert.equal(g.round.word, before10.word);
-  assert.deepEqual(g.round.imps, before10.imps);
-  assert.equal(g.round.turn, 1, 'same player turn after reload');
-  assert.equal(await page.locator('.secret[data-role]').count(), 0, 'card hidden after reload');
-  for (let i = 1; i < 5; i++) { await page.waitForTimeout(360); await click('show'); await page.waitForTimeout(360); await click('next'); }
-  assert.equal((await game()).screen, 'discuss');
-  await page.waitForTimeout(1200);
-  await page.goto(URL); // רענון באמצע הדיון
-  g = await game();
-  assert.equal(g.screen, 'discuss');
-  assert.equal(g.round.paused, true, 'timer comes back paused');
-  const left10 = g.round.left;
-  await page.waitForTimeout(1300);
-  assert.equal((await game()).round.left, left10, 'paused timer does not run');
-  await click('pause');
-  await page.waitForTimeout(1300);
-  assert.ok((await game()).round.left < left10, 'timer resumes');
-  await goto('vote');
-  for (const i of g.round.imps) await page.click(`[data-a="vote"][data-v="${i}"]`);
-  await click('accuse');
-  assert.ok((await page.textContent('#app')).includes('המתחזים נחשפו'), 'plural wording for two imposters');
-  await page.click('[data-a="guess"][data-v="0"]');
-  assert.ok((await page.textContent('.result-banner')).includes('המתחזים נחשפו ולא הצליחו'), 'plural result reason');
-  assert.equal(await page.locator('.score-row').count(), 5, 'result lists only current players');
-
-  // 9. הגרלה הוגנת: כל שחקן יוצא מתחזה בערך באותה תדירות
-  const dist = await page.evaluate(() => {
-    const counts = [0, 0, 0, 0];
-    window.__game.players = ['a', 'b', 'c', 'd']; window.__game.imposters = 1;
-    for (let i = 0; i < 2000; i++) {
-      document.getElementById('app').innerHTML = '<button data-a="start"></button>';
-      document.querySelector('[data-a="start"]').click();
-      counts[window.__game.round.imps[0]]++;
-    }
-    return counts;
-  });
-  dist.forEach(c => assert.ok(c > 400 && c < 600, 'fair imposter distribution: ' + dist));
 
   assert.deepEqual(errors, [], 'no console errors');
   await browser.close();

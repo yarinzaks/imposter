@@ -190,7 +190,8 @@ input[type=text]:focus { outline: none; border-bottom: 2px solid var(--red); }
 .result-banner { border: 2px solid var(--ink); border-radius: 14px; padding: 22px 16px 18px; text-align: center; box-shadow: 6px 6px 0 var(--ink); display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .result-banner.civ { background: #bfe0d6; --tint: var(--mustard); }
 .result-banner.imp { background: #f0b9a8; --tint: var(--red); }
-.result-banner h2 { font-size: 3.4rem; }
+.result-banner h2 { font-size: 3.4rem; color: var(--red); word-break: break-word; }
+.result-banner.civ h2 { color: var(--ink); }
 .result-banner .sub { color: var(--ink); }
 .kv { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; }
 .kv + .kv { border-top: 1.5px dashed #c9bfa8; }
