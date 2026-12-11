@@ -244,6 +244,8 @@
 
   var V = {};
 
+  var VERSION = '1.1'; // מוצג במסך הבית. מעלים יחד עם הגרסה ב-sw.js בכל עדכון
+
   V.home = function () {
     var hasScores = Object.keys(S.scores).length > 0;
     return '<section class="screen center">' +
@@ -256,7 +258,7 @@
       '<button class="btn" data-a="go" data-v="setup">' + icon('play') + 'משחק חדש</button>' +
       '<button class="btn secondary" data-a="rules">איך משחקים?</button>' +
       (hasScores ? '<button class="btn secondary" data-a="go" data-v="scores">טבלת ניקוד</button>' : '') +
-      '</div></section>';
+      '</div><p class="ver">גרסה ' + VERSION + '</p></section>';
   };
 
   V.setup = function () {

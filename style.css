@@ -345,3 +345,5 @@ body[data-screen="result"] .screen.enter .result-banner { animation: drop .5s cu
 /* הודעת עדכון גרסה */
 #update { position: fixed; z-index: 60; inset-inline: 12px; top: max(12px, env(safe-area-inset-top)); max-width: 496px; margin-inline: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 16px; padding-inline: 16px 10px; background: var(--ink); color: #fff3d6; border-radius: 14px; box-shadow: 4px 4px 0 rgba(0,0,0,.25); font-weight: 700; animation: in .25s ease-out; }
 #update button { font: 900 1rem var(--body); padding: 8px 16px; border: 0; border-radius: 10px; background: #f6b42c; color: #1c1a17; cursor: pointer; }
+
+.ver { margin: 4px 0 0; font-size: .8rem; opacity: .55; text-align: center; }
