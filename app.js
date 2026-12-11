@@ -405,8 +405,13 @@
     peek: function () { S.round.peek = !S.round.peek; render(); },
     guess: function (v) { if (v === '1') finish('imp', 'guessed'); else finish('civ', 'caught'); },
     reset: function () {
-      if (window.confirm('לאפס את כל הניקוד?')) { S.scores = {}; save(); go('home'); }
-    }
+      modal.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><h2>לאפס את הניקוד?</h2>' +
+        '<p class="sub">כל הנקודות של כל השחקנים יימחקו.</p>' +
+        '<button class="btn danger" data-a="resetyes">כן, לאפס</button>' +
+        '<button class="btn secondary" data-a="close">ביטול</button></div>';
+      modal.hidden = false;
+    },
+    resetyes: function () { S.scores = {}; save(); A.close(); go('home'); }
   };
 
   document.addEventListener('click', function (e) {

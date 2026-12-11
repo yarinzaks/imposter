@@ -127,6 +127,14 @@ const SHOTS = process.env.SHOTS;
   await goto('scores');
   await shot('8-scores');
   assert.ok((await page.textContent('#app')).includes('דנה'));
+  await click('reset');
+  await click('close');
+  assert.ok(Object.keys((await game()).scores).length > 0, 'cancel keeps scores');
+  await click('reset');
+  await click('resetyes');
+  g = await game();
+  assert.deepEqual(g.scores, {}, 'reset clears scores');
+  assert.equal(g.screen, 'home');
 
   // 5. 7 שחקנים, 3 מתחזים, בלי רמז, בלי טיימר
   const P7 = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז'];
