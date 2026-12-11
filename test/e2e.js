@@ -56,6 +56,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.equal(g.timerOn, false, 'timer off by default');
   assert.equal(g.hint, true, 'hint on by default');
   assert.equal(g.sound, true, 'sound on by default');
+  assert.ok(!g.cats.includes('adult') && g.cats.includes('funny') && g.cats.length === 17, 'adult category is off until chosen');
   await click('sound');
   assert.equal((await game()).sound, false, 'sound can be switched off');
   await page.goto(URL);
@@ -227,6 +228,22 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await goto('cats');
   await click('allcats');
   assert.ok(await page.isDisabled('[data-a="start"]'), 'no categories = cannot start');
+  await click('allcats');
+  assert.ok(!(await game()).cats.includes('adult'), 'select-all leaves the adult category off');
+  await page.click('[data-a="cat"][data-v="adult"]');
+  assert.ok((await game()).cats.includes('adult'), 'adult category can be switched on');
+  await click('allcats');
+  await page.click('[data-a="cat"][data-v="adult"]');
+  assert.deepEqual((await game()).cats, [], 'everything off again');
+  // מי ששיחק בגרסה קודמת מקבל את הקטגוריות החדשות דלוקות, בלי קטגוריית המבוגרים
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('hamitchaze.v1')); d.cats = ['food', 'animals']; delete d.seenCats; d.screen = null; d.round = null; localStorage.setItem('hamitchaze.v1', JSON.stringify(d)); });
+  await page.goto(URL);
+  g = await game();
+  assert.deepEqual(g.cats, ['food', 'animals', 'funny', 'types', 'nightlife'], 'new categories switch on for returning players');
+  await goto('setup');
+  await goto('cats');
+  await click('allcats');
+  await click('allcats');
   await page.click('[data-a="cat"][data-v="food"]');
   await click('start');
   g = await game();

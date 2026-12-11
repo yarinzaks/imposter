@@ -9,6 +9,10 @@
 
   var IN_ROUND = ['reveal', 'ready', 'discuss', 'result'];
 
+  function familyCats() {
+    return CATS.filter(function (c) { return !c.adult; }).map(function (c) { return c.id; });
+  }
+
   var S = {
     screen: 'home',
     players: ['', '', '', ''],
@@ -17,7 +21,8 @@
     sound: true,
     timerOn: false, // הגבלת זמן לדיון — כבויה כברירת מחדל
     timerMin: 3,
-    cats: CATS.map(function (c) { return c.id; }),
+    cats: familyCats(), // קטגוריית המבוגרים כבויה עד שבוחרים בה
+    seenCats: CATS.map(function (c) { return c.id; }),
     scores: {},
     used: [],
     round: null,
@@ -37,6 +42,9 @@
       if (Array.isArray(d.cats)) {
         var valid = d.cats.filter(function (id) { return CATS.some(function (c) { return c.id === id; }); });
         if (valid.length) S.cats = valid;
+        // קטגוריות שנוספו למשחק מאז הביקור האחרון נדלקות לבד (חוץ מקטגוריית המבוגרים)
+        var seen = Array.isArray(d.seenCats) ? d.seenCats : ['food', 'animals', 'places', 'jobs', 'objects', 'sports', 'israel', 'holidays', 'home', 'transport', 'nature', 'school', 'feelings', 'tech'];
+        CATS.forEach(function (c) { if (!c.adult && seen.indexOf(c.id) === -1 && S.cats.indexOf(c.id) === -1) S.cats.push(c.id); });
       }
       if (d.scores && typeof d.scores === 'object') S.scores = d.scores;
       if (Array.isArray(d.used)) S.used = d.used;
@@ -53,7 +61,7 @@
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
         players: S.players, imposters: S.imposters, hint: S.hint, sound: S.sound, timerOn: S.timerOn, timerMin: S.timerMin,
-        cats: S.cats, scores: S.scores, used: S.used,
+        cats: S.cats, seenCats: S.seenCats, scores: S.scores, used: S.used,
         screen: IN_ROUND.indexOf(S.screen) !== -1 ? S.screen : null,
         round: IN_ROUND.indexOf(S.screen) !== -1 ? S.round : null
       }));
@@ -284,11 +292,12 @@
   }
 
   V.cats = function () {
-    var all = S.cats.length === CATS.length;
+    var fam = familyCats();
+    var all = fam.every(function (id) { return S.cats.indexOf(id) !== -1; });
     var tiles = CATS.map(function (c) {
       var on = S.cats.indexOf(c.id) !== -1;
-      return '<button class="cat' + (on ? ' on' : '') + '" data-a="cat" data-v="' + c.id + '" aria-pressed="' + on + '">' +
-        icon(c.id) + '<span>' + esc(c.name) + '</span><small>' + c.words.length + ' מילים</small></button>';
+      return '<button class="cat' + (on ? ' on' : '') + (c.adult ? ' adult' : '') + '" data-a="cat" data-v="' + c.id + '" aria-pressed="' + on + '">' +
+        icon(c.id) + (c.adult ? '<i class="plus18">18+</i>' : '') + '<span>' + esc(c.name) + '</span><small>' + c.words.length + ' מילים</small></button>';
     }).join('');
     return '<section class="screen">' +
       '<div class="topbar"><button class="icon-btn" data-a="go" data-v="setup" aria-label="חזרה">' + icon('back') + '</button><h2>קטגוריות</h2>' +
@@ -478,7 +487,10 @@
       S.error = ''; save(); render();
     },
     allcats: function () {
-      S.cats = S.cats.length === CATS.length ? [] : CATS.map(function (c) { return c.id; });
+      var fam = familyCats();
+      var all = fam.every(function (id) { return S.cats.indexOf(id) !== -1; });
+      var adultOn = S.cats.filter(function (id) { return fam.indexOf(id) === -1; }); // "בחר הכול" לא נוגע בקטגוריית המבוגרים
+      S.cats = all ? adultOn : fam.concat(adultOn);
       save(); render();
     },
     start: startRound,

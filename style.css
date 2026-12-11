@@ -337,3 +337,7 @@ body[data-screen="result"] .screen.enter .result-banner { animation: drop .5s cu
 .hintbox .ic { width: 26px; height: 26px; --tint: var(--mustard); }
 .hintbox span { color: #625a4b; font-size: .9rem; }
 .hintbox b { font-family: var(--display); font-weight: 700; font-size: 2rem; line-height: 1; }
+
+/* קטגוריית מבוגרים */
+.cat.adult { --tint: #e2664f; }
+.plus18 { position: absolute; top: 6px; inset-inline-end: 8px; font: 900 .72rem var(--body); font-style: normal; padding: 1px 6px; border-radius: 99px; background: var(--red); color: #fff3d6; }
