@@ -55,6 +55,13 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   let g = await game();
   assert.equal(g.timerOn, false, 'timer off by default');
   assert.equal(g.hint, true, 'hint on by default');
+  assert.equal(g.sound, true, 'sound on by default');
+  await click('sound');
+  assert.equal((await game()).sound, false, 'sound can be switched off');
+  await page.goto(URL);
+  assert.equal((await game()).sound, false, 'sound choice is remembered');
+  await goto('setup');
+  await click('sound');
   assert.equal(await page.locator('[data-k="time"]').count(), 0, 'no minutes stepper while timer off');
   await shot('2-setup');
   await goto('cats');
@@ -258,6 +265,44 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   data.forEach(c => { assert.ok(c.n >= 20, c.id + ' has >=20 words'); assert.equal(c.dup, 0, c.id + ' has duplicates'); });
   const cross = await page.evaluate(() => { const all = window.CATEGORIES.flatMap(c => c.words); return all.filter((w, i) => all.indexOf(w) !== i); });
   assert.deepEqual(cross, [], 'no word appears in two categories');
+
+  // 9. התקנה כאפליקציה: מניפסט תקין, אייקונים קיימים, והמשחק עובד בלי רשת
+  const fs = require('fs'), http = require('http'), root = path.resolve(__dirname, '..');
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.dir, 'rtl');
+  manifest.icons.forEach(i => assert.ok(fs.statSync(path.join(root, i.src)).size > 1000, 'icon exists: ' + i.src));
+  assert.ok(manifest.icons.some(i => i.sizes === '512x512' && i.purpose === 'maskable'));
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const assets = [...sw.matchAll(/'([\w./-]+\.(?:html|css|js|png|woff2|webmanifest))'/g)].map(m => m[1]);
+  assert.ok(assets.length >= 20, 'service worker lists the game files');
+  assets.forEach(a => assert.ok(fs.existsSync(path.join(root, a)), 'cached file exists: ' + a));
+  fs.readdirSync(path.join(root, 'fonts')).filter(f => f.endsWith('.woff2')).forEach(f => assert.ok(assets.includes('fonts/' + f), 'font cached: ' + f));
+  const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', png: 'image/png', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
+  const server = http.createServer((req, res) => {
+    const f = path.join(root, decodeURIComponent(req.url.split('?')[0].replace(/\/$/, '/index.html')));
+    if (!f.startsWith(root) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': types[f.split('.').pop()] || 'application/octet-stream' });
+    fs.createReadStream(f).pipe(res);
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const web = 'http://127.0.0.1:' + server.address().port + '/';
+  const p2 = await ctx.newPage();
+  p2.on('pageerror', e => errors.push('web: ' + e.message));
+  await p2.goto(web);
+  await p2.evaluate(() => navigator.serviceWorker.ready);
+  await p2.waitForFunction(() => navigator.serviceWorker.controller);
+  assert.equal(await p2.evaluate(async () => (await caches.keys()).length), 1, 'files cached for offline');
+  server.close(); server.closeAllConnections && server.closeAllConnections();
+  await ctx.setOffline(true);
+  await p2.reload();
+  await p2.click('[data-a="go"][data-v="setup"]');
+  await p2.click('[data-a="go"][data-v="cats"]');
+  await p2.click('[data-a="start"]');
+  assert.equal(await p2.evaluate(() => window.__game.screen), 'reveal', 'game runs offline');
+  assert.equal(await p2.evaluate(() => document.fonts.check('700 40px Karantina')), true, 'fonts load offline');
+  await ctx.setOffline(false);
+  await p2.close();
 
   assert.deepEqual(errors, [], 'no console errors');
   await browser.close();

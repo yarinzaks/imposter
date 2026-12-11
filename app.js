@@ -14,6 +14,7 @@
     players: ['', '', '', ''],
     imposters: 1,
     hint: true,
+    sound: true,
     timerOn: false, // הגבלת זמן לדיון — כבויה כברירת מחדל
     timerMin: 3,
     cats: CATS.map(function (c) { return c.id; }),
@@ -30,6 +31,7 @@
       if (!d) return;
       if (Array.isArray(d.players) && d.players.length >= MIN_PLAYERS) S.players = d.players.slice(0, MAX_PLAYERS).map(String);
       if (typeof d.hint === 'boolean') S.hint = d.hint;
+      if (typeof d.sound === 'boolean') S.sound = d.sound;
       if (d.timerMin >= 1 && d.timerMin <= 10) S.timerMin = d.timerMin | 0;
       if (typeof d.timerOn === 'boolean') S.timerOn = d.timerOn;
       if (Array.isArray(d.cats)) {
@@ -50,7 +52,7 @@
   function save() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
-        players: S.players, imposters: S.imposters, hint: S.hint, timerOn: S.timerOn, timerMin: S.timerMin,
+        players: S.players, imposters: S.imposters, hint: S.hint, sound: S.sound, timerOn: S.timerOn, timerMin: S.timerMin,
         cats: S.cats, scores: S.scores, used: S.used,
         screen: IN_ROUND.indexOf(S.screen) !== -1 ? S.screen : null,
         round: IN_ROUND.indexOf(S.screen) !== -1 ? S.round : null
@@ -79,6 +81,60 @@
     return m + ':' + (s < 10 ? '0' : '') + s;
   }
   function vibrate(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+
+  // ---------- צלילים ----------
+  // צלילים קצרים שמסונתזים ב-Web Audio. אם הדפדפן חוסם שמע — המשחק ממשיך בשקט.
+  var Snd = (function () {
+    var ctx = null;
+    function ac() {
+      if (!S.sound) return null;
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = ctx || new AC();
+        if (ctx.state === 'suspended') ctx.resume();
+        return ctx;
+      } catch (e) { return null; }
+    }
+    function tone(c, f, at, dur, type, vol, f2) {
+      var o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(f, t);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol || 0.15, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(c.destination);
+      o.start(t); o.stop(t + dur + 0.03);
+    }
+    function hiss(c, at, dur, vol, from, to) {
+      var n = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+      for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      var src = c.createBufferSource(), flt = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + at;
+      src.buffer = buf; flt.type = 'bandpass'; flt.Q.value = 1.2;
+      flt.frequency.setValueAtTime(from, t); flt.frequency.exponentialRampToValueAtTime(to, t + dur);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(flt); flt.connect(g); g.connect(c.destination); src.start(t);
+    }
+    function play(fn) { var c = ac(); if (!c) return; try { fn(c); } catch (e) {} }
+    return {
+      tap: function () { play(function (c) { tone(c, 520, 0, 0.05, 'triangle', 0.07, 380); }); },
+      flip: function () { play(function (c) { hiss(c, 0, 0.22, 0.22, 500, 4200); tone(c, 300, 0.16, 0.12, 'triangle', 0.1, 620); }); },
+      hide: function () { play(function (c) { hiss(c, 0, 0.16, 0.16, 3600, 500); }); },
+      tick: function () { play(function (c) { tone(c, 880, 0, 0.035, 'square', 0.05); }); },
+      land: function () { play(function (c) { tone(c, 523, 0, 0.14, 'triangle', 0.16); tone(c, 784, 0.1, 0.3, 'triangle', 0.16); }); },
+      reveal: function () {
+        play(function (c) {
+          for (var k = 0; k < 7; k++) tone(c, 150 + k * 14, k * 0.07, 0.07, 'sawtooth', 0.05);
+          hiss(c, 0.5, 0.35, 0.2, 6000, 900);
+          tone(c, 196, 0.52, 0.7, 'sawtooth', 0.09); tone(c, 294, 0.52, 0.7, 'triangle', 0.12); tone(c, 392, 0.52, 0.8, 'triangle', 0.1);
+        });
+      },
+      win: function () { play(function (c) { [392, 494, 587, 784].forEach(function (f, k) { tone(c, f, k * 0.11, k === 3 ? 0.45 : 0.14, 'triangle', 0.15); }); }); },
+      low: function () { play(function (c) { tone(c, 660, 0, 0.06, 'sine', 0.08); }); },
+      timeup: function () { play(function (c) { [0, 0.22, 0.44].forEach(function (at) { tone(c, 740, at, 0.16, 'square', 0.1); }); tone(c, 370, 0.66, 0.5, 'square', 0.1); }); }
+    };
+  })();
 
   // ---------- לוגיקת סיבוב ----------
   function pickWord() {
@@ -136,6 +192,7 @@
     var r = S.round;
     if (!r || !r.outcome || r.outcome.winner) return;
     r.outcome.winner = winner;
+    Snd.win();
     r.deltas = {};
     S.players.forEach(function (n, i) {
       var d = 0;
@@ -161,7 +218,8 @@
       if (r.left % 5 === 0) save();
       var el = document.getElementById('timer');
       if (el) { el.textContent = fmt(r.left); el.classList.toggle('low', r.left <= 10); }
-      if (r.left === 0) { stopTimer(); vibrate([200, 100, 200, 100, 400]); render(); }
+      if (r.left > 0 && r.left <= 10) Snd.low();
+      if (r.left === 0) { stopTimer(); vibrate([200, 100, 200, 100, 400]); Snd.timeup(); render(); }
     }, 1000);
   }
 
@@ -208,6 +266,7 @@
       setting('clock', 'הגבלת זמן', 'שעון עצר לדיון — לא חובה', '<button class="switch' + (S.timerOn ? ' on' : '') + '" data-a="timer" role="switch" aria-checked="' + S.timerOn + '" aria-label="הגבלת זמן"></button>') +
       (S.timerOn ? setting('', 'זמן דיון', 'דקות לסיבוב', stepper('time', S.timerMin + ' דק׳', S.timerMin <= 1, S.timerMin >= 10)) : '') +
       setting('bulb', 'רמז למתחזה', 'המתחזה רואה את הקטגוריה של המילה', '<button class="switch' + (S.hint ? ' on' : '') + '" data-a="hint" role="switch" aria-checked="' + S.hint + '" aria-label="רמז למתחזה"></button>') +
+      setting('sound', 'צלילים', 'אפקטים קוליים במשחק', '<button class="switch' + (S.sound ? ' on' : '') + '" data-a="sound" role="switch" aria-checked="' + S.sound + '" aria-label="צלילים"></button>') +
       '</div>' +
       '<p class="err">' + esc(S.error) + '</p>' +
       '<div class="grow"></div>' +
@@ -349,15 +408,16 @@
   function roulette() {
     var el = document.getElementById('starter'), r = S.round;
     if (!el) return;
-    if (calm) { el.dataset.done = '1'; return; }
+    if (calm) { el.dataset.done = '1'; Snd.land(); return; }
     var n = 0, names = S.players;
     el.classList.add('rolling');
     var t = setInterval(function () {
       if (!el.isConnected) return clearInterval(t);
       n++;
-      if (n < 16) { el.textContent = names[(r.starter + n) % names.length]; return; }
+      if (n < 16) { el.textContent = names[(r.starter + n) % names.length]; Snd.tick(); return; }
       clearInterval(t);
       el.textContent = names[r.starter];
+      Snd.land();
       el.classList.remove('rolling'); el.classList.add('landed');
       el.dataset.done = '1';
       vibrate(60);
@@ -409,6 +469,7 @@
       save(); render();
     },
     hint: function () { S.hint = !S.hint; save(); render(); },
+    sound: function () { S.sound = !S.sound; save(); render(); },
     timer: function () { S.timerOn = !S.timerOn; save(); render(); },
     cat: function (v) {
       var i = S.cats.indexOf(v);
@@ -420,9 +481,10 @@
       save(); render();
     },
     start: startRound,
-    show: function () { if (tooSoon()) return; S.round.shown = true; vibrate(30); render(); },
+    show: function () { if (tooSoon()) return; S.round.shown = true; vibrate(30); Snd.flip(); render(); },
     next: function () {
       if (tooSoon()) return;
+      Snd.hide();
       var r = S.round;
       r.shown = false;
       if (r.turn < S.players.length - 1) { r.turn++; save(); render(); } else go('ready');
@@ -450,6 +512,7 @@
       S.round.deltas = {};
       vibrate([80, 60, 80]);
       go('result');
+      Snd.reveal();
       confetti();
     },
     win: function (v) { award(v); },
@@ -463,11 +526,13 @@
     resetyes: function () { S.scores = {}; save(); A.close(); go('home'); }
   };
 
+  var QUIET = ['show', 'next', 'begin', 'revealyes', 'win']; // לפעולות האלה יש צליל משלהן
   document.addEventListener('click', function (e) {
     if (e.target === modal) return A.close();
     var el = e.target.closest('[data-a]');
     if (!el || el.disabled) return;
     var fn = A[el.dataset.a];
+    if (QUIET.indexOf(el.dataset.a) === -1) Snd.tap();
     if (fn) fn(el.dataset.v, el);
   });
   app.addEventListener('input', function (e) {
@@ -481,6 +546,10 @@
     if (nxt) nxt.focus(); else e.target.blur();
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) A.close(); });
+
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
+  }
 
   load();
   render();

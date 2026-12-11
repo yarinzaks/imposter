@@ -280,7 +280,8 @@ body::before {
 .setting > .ic { width: 34px; height: 34px; --tint: var(--mustard); }
 .setting .grow { min-width: 0; }
 .setting:nth-child(2) > .ic { --tint: #8fd3c5; }
-.setting:last-child > .ic { --tint: #f0a08f; }
+.setting:nth-last-child(2) > .ic { --tint: #f0a08f; }
+.setting:last-child > .ic { --tint: #9db7e8; }
 
 /* מסך הבית: קרני שמש מסתובבות מאחורי הדמות */
 .hero { isolation: isolate; margin-top: 6px; }
