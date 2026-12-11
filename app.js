@@ -166,7 +166,8 @@
     var idx = shuffle(ns.map(function (_, i) { return i; }));
     var imps = idx.slice(0, S.imposters);
     S.round = {
-      word: pick.word, cat: pick.cat,
+      word: pick.word, hint: pick.cat.hints[pick.word] || '',
+      cat: { id: pick.cat.id, name: pick.cat.name },
       imps: imps,
       turn: 0, shown: false,
       starter: rand(ns.length),
@@ -265,7 +266,7 @@
       setting('mask', 'מתחזים', 'עד ' + maxImposters() + ' לפי מספר השחקנים', stepper('imp', S.imposters, S.imposters <= 1, S.imposters >= maxImposters())) +
       setting('clock', 'הגבלת זמן', 'שעון עצר לדיון — לא חובה', '<button class="switch' + (S.timerOn ? ' on' : '') + '" data-a="timer" role="switch" aria-checked="' + S.timerOn + '" aria-label="הגבלת זמן"></button>') +
       (S.timerOn ? setting('', 'זמן דיון', 'דקות לסיבוב', stepper('time', S.timerMin + ' דק׳', S.timerMin <= 1, S.timerMin >= 10)) : '') +
-      setting('bulb', 'רמז למתחזה', 'המתחזה רואה את הקטגוריה של המילה', '<button class="switch' + (S.hint ? ' on' : '') + '" data-a="hint" role="switch" aria-checked="' + S.hint + '" aria-label="רמז למתחזה"></button>') +
+      setting('bulb', 'רמז למתחזה', 'המתחזה מקבל מילה אחת שקשורה למילה הסודית', '<button class="switch' + (S.hint ? ' on' : '') + '" data-a="hint" role="switch" aria-checked="' + S.hint + '" aria-label="רמז למתחזה"></button>') +
       setting('sound', 'צלילים', 'אפקטים קוליים במשחק', '<button class="switch' + (S.sound ? ' on' : '') + '" data-a="sound" role="switch" aria-checked="' + S.sound + '" aria-label="צלילים"></button>') +
       '</div>' +
       '<p class="err">' + esc(S.error) + '</p>' +
@@ -314,7 +315,7 @@
     if (isImp(i)) {
       var mates = r.imps.length > 1 ? '<p class="sub">יש עוד ' + (r.imps.length - 1 === 1 ? 'מתחזה אחד' : (r.imps.length - 1) + ' מתחזים') + ' במשחק</p>' : '';
       card = '<div class="secret imp" data-role="imp" data-tab="תיק אישי">' + xl('mask') + '<p class="sub">התפקיד שלך בסיבוב הזה</p><div class="stamp">מתחזה!</div>' +
-        (S.hint ? '<span class="tag">רמז — קטגוריה: ' + icon(r.cat.id) + esc(r.cat.name) + '</span>' : '<p class="sub">אין רמז. הקשיבו טוב לאחרים.</p>') +
+        (S.hint && r.hint ? '<div class="hintbox">' + icon('bulb') + '<span>הרמז שלך</span><b id="hint-word">' + esc(r.hint) + '</b></div>' : '<p class="sub">אין רמז. הקשיבו טוב לאחרים.</p>') +
         mates + '</div>';
     } else {
       card = '<div class="secret word" data-role="civ" data-tab="תיק אישי"><span class="tag">' + icon(r.cat.id) + esc(r.cat.name) + '</span>' +
@@ -393,7 +394,7 @@
 
   function rulesSheet() {
     return '<div class="sheet" role="dialog" aria-modal="true" aria-label="איך משחקים"><h2>איך משחקים?</h2><ol>' +
-      '<li>מעבירים את המכשיר בין השחקנים. כל אחד רואה בסתר את <b>המילה הסודית</b> — חוץ מהמתחזה, שרואה רק שהוא המתחזה (ואם בחרתם — גם רמז).</li>' +
+      '<li>מעבירים את המכשיר בין השחקנים. כל אחד רואה בסתר את <b>המילה הסודית</b> — חוץ מהמתחזה, שרואה רק שהוא המתחזה (ואם בחרתם — גם מילת רמז שקשורה למילה).</li>' +
       '<li>אחרי שהאחרון ראה, לוחצים <b>התחל משחק</b> והמשחק מגריל מי פותח את הסבב.</li>' +
       '<li>כל שחקן בתורו אומר <b>מילה אחת</b> שקשורה למילה הסודית. מספיק ברור כדי להוכיח שאתם יודעים, מספיק עמום כדי שהמתחזה לא יבין.</li>' +
       '<li>המתחזה מנסה להשתלב ולנחש מה המילה.</li>' +

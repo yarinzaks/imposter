@@ -72,7 +72,9 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.equal(seen.filter(s => s.role === 'imp').length, 1, 'exactly one imposter');
   assert.deepEqual([...new Set(seen.filter(s => s.role === 'civ').map(s => s.word))], [g.round.word], 'all others see the same word');
   const impCard = seen.find(s => s.role === 'imp').text;
-  assert.ok(impCard.includes('רמז') && impCard.includes(g.round.cat.name), 'imposter gets the hint');
+  assert.ok(g.round.hint && impCard.includes(g.round.hint), 'imposter gets a hint word');
+  assert.equal(g.round.hint, await page.evaluate(w => window.CATEGORIES.flatMap(c => Object.entries(c.hints)).find(e => e[0] === w)[1], g.round.word), 'hint belongs to the secret word');
+  assert.ok(!impCard.includes('קטגוריה') && !impCard.includes(g.round.cat.name), 'hint does not name the category');
   assert.ok(!impCard.includes(g.round.word), 'imposter never sees the word');
 
   // אחרי האחרון: "התחל משחק", ורק אז מוצג מי פותח
@@ -265,6 +267,11 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   data.forEach(c => { assert.ok(c.n >= 20, c.id + ' has >=20 words'); assert.equal(c.dup, 0, c.id + ' has duplicates'); });
   const cross = await page.evaluate(() => { const all = window.CATEGORIES.flatMap(c => c.words); return all.filter((w, i) => all.indexOf(w) !== i); });
   assert.deepEqual(cross, [], 'no word appears in two categories');
+  const badHints = await page.evaluate(() => window.CATEGORIES.flatMap(c => c.words.filter(w => {
+    const h = c.hints[w];
+    return !h || h.includes('|') || h === w || w.includes(h) || h.includes(w) || c.words.includes(h) || h === c.name;
+  })));
+  assert.deepEqual(badHints, [], 'every word has a hint that does not give the word or category away');
 
   // 9. התקנה כאפליקציה: מניפסט תקין, אייקונים קיימים, והמשחק עובד בלי רשת
   const fs = require('fs'), http = require('http'), root = path.resolve(__dirname, '..');
