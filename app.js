@@ -7,6 +7,8 @@
   var modal = document.getElementById('modal');
   var CATS = window.CATEGORIES;
 
+  var IN_ROUND = ['reveal', 'discuss', 'vote', 'guess', 'result'];
+
   var S = {
     screen: 'home',
     players: ['', '', '', ''],
@@ -36,6 +38,13 @@
       }
       if (d.scores && typeof d.scores === 'object') S.scores = d.scores;
       if (Array.isArray(d.used)) S.used = d.used;
+      var r = d.round;
+      if (r && IN_ROUND.indexOf(d.screen) !== -1 && Array.isArray(r.imps) && r.cat && typeof r.word === 'string' &&
+          Array.isArray(d.players) && r.turn < d.players.length && (d.screen !== 'result' || r.outcome)) {
+        r.shown = false; r.peek = false; r.paused = true;
+        if (!Array.isArray(r.votes)) r.votes = [];
+        S.round = r; S.screen = d.screen;
+      }
       S.imposters = clampImposters(d.imposters | 0 || 1);
     } catch (e) { /* נתונים פגומים — מתחילים מחדש */ }
   }
@@ -43,7 +52,9 @@
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
         players: S.players, imposters: S.imposters, hint: S.hint, timerOn: S.timerOn, timerMin: S.timerMin,
-        cats: S.cats, scores: S.scores, used: S.used
+        cats: S.cats, scores: S.scores, used: S.used,
+        screen: IN_ROUND.indexOf(S.screen) !== -1 ? S.screen : null,
+        round: IN_ROUND.indexOf(S.screen) !== -1 ? S.round : null
       }));
     } catch (e) { /* אחסון לא זמין */ }
   }
@@ -108,8 +119,16 @@
       votes: [],
       outcome: null, deltas: {}
     };
-    save();
+    tapAt = Date.now();
     go('reveal');
+  }
+
+  // לחיצה כפולה על אותו מקום במסך לא תחשוף ולא תסתיר כרטיס בטעות
+  var tapAt = 0, TAP_GAP = 350;
+  function tooSoon() {
+    var now = Date.now();
+    if (now - tapAt < TAP_GAP) return true;
+    tapAt = now; return false;
   }
 
   function isImp(i) { return S.round.imps.indexOf(i) !== -1; }
@@ -140,6 +159,7 @@
       if (!r || S.screen !== 'discuss') return stopTimer();
       if (r.paused) return;
       r.left = Math.max(0, r.left - 1);
+      if (r.left % 5 === 0) save();
       var el = document.getElementById('timer');
       if (el) { el.textContent = fmt(r.left); el.classList.toggle('low', r.left <= 10); }
       if (r.left === 0) { stopTimer(); vibrate([200, 100, 200, 100, 400]); render(); }
@@ -149,6 +169,7 @@
   // ---------- מסכים ----------
   function go(screen) {
     S.screen = screen;
+    save();
     if (screen !== 'discuss') stopTimer();
     render();
     if (screen === 'discuss') runTimer();
@@ -216,7 +237,7 @@
       '<div class="cats">' + tiles + '</div>' +
       '<p class="err">' + esc(S.error) + '</p>' +
       '<div class="grow"></div>' +
-      '<button class="btn sticky" data-a="start"' + (S.cats.length ? '' : ' disabled') + '>פתחו את התיק</button>' +
+      '<button class="btn sticky" data-a="start"' + (S.cats.length ? '' : ' disabled') + '>מתחילים!</button>' +
       '</section>';
   };
 
@@ -234,7 +255,7 @@
     var card;
     if (isImp(i)) {
       var mates = r.imps.length > 1 ? '<p class="sub">יש עוד ' + (r.imps.length - 1 === 1 ? 'מתחזה אחד' : (r.imps.length - 1) + ' מתחזים') + ' במשחק</p>' : '';
-      card = '<div class="secret imp" data-role="imp" data-tab="תיק אישי">' + xl('mask') + '<div class="stamp">אתה המתחזה!</div>' +
+      card = '<div class="secret imp" data-role="imp" data-tab="תיק אישי">' + xl('mask') + '<p class="sub">התפקיד שלך בסיבוב הזה</p><div class="stamp">מתחזה!</div>' +
         (S.hint ? '<span class="tag">רמז — קטגוריה: ' + icon(r.cat.id) + esc(r.cat.name) + '</span>' : '<p class="sub">אין רמז. הקשיבו טוב לאחרים.</p>') +
         mates + '</div>';
     } else {
@@ -243,7 +264,7 @@
     }
     return '<section class="screen center">' + head + '<div class="pass-name">' + esc(name) + '</div>' + card +
       '<div class="grow"></div>' +
-      '<button class="btn secondary" data-a="next">' + (last ? 'הסתר והתחילו בדיון' : 'הסתר והעבר הלאה') + '</button></section>';
+      '<button class="btn secondary" data-a="next">' + (last ? 'הסתר ועברו לדיון' : 'הסתר והעבר הלאה') + '</button></section>';
   };
 
   V.discuss = function () {
@@ -254,8 +275,8 @@
       : xl('talk');
     return '<section class="screen center">' +
       '<h2>זמן דיון</h2>' +
-      '<p class="sub">כל אחד בתורו אומר מילה אחת שקשורה למילה הסודית.<br>לא ברור מדי — המתחזה מקשיב!</p>' +
-      '<div class="panel" style="width:100%"><h3>מתחיל/ה את הסבב</h3><div class="pass-name" style="font-size:2rem">' + esc(S.players[r.starter]) + '</div></div>' +
+      '<p class="sub">כל אחד בתורו אומר מילה אחת שקשורה למילה הסודית.<br>אל תהיו ברורים מדי — המתחזה מקשיב!</p>' +
+      '<div class="panel" style="width:100%"><h3>הסבב מתחיל אצל</h3><div class="pass-name" style="font-size:2rem">' + esc(S.players[r.starter]) + '</div></div>' +
       '<div class="grow"></div>' + timer + '<div class="grow"></div>' +
       '<button class="btn" data-a="go" data-v="vote">' + icon('ballot') + 'להצבעה</button></section>';
   };
@@ -268,7 +289,7 @@
     }).join('');
     return '<section class="screen">' +
       '<div class="topbar"><button class="icon-btn" data-a="go" data-v="discuss" aria-label="חזרה לדיון">' + icon('back') + '</button><h2>הצבעה</h2></div>' +
-      '<p class="sub">ספרו עד שלוש והצביעו יחד. סמנו את ' + (need === 1 ? 'מי שקיבל הכי הרבה קולות' : need + ' השחקנים שקיבלו הכי הרבה קולות') + '.</p>' +
+      '<p class="sub">ספרו עד שלוש והצביעו יחד. סמנו את ' + (need === 1 ? 'מי שקיבל הכי הרבה קולות' : need + ' השחקנים שקיבלו הכי הרבה קולות') + '.<br>תיקו? הצביעו שוב בין המובילים.</p>' +
       '<div class="vote-list">' + list + '</div>' +
       '<div class="grow"></div>' +
       '<button class="btn danger" data-a="accuse"' + (r.votes.length === need ? '' : ' disabled') + '>חשיפה! (' + r.votes.length + '/' + need + ')</button></section>';
@@ -278,8 +299,8 @@
     var r = S.round, many = r.imps.length > 1;
     var who = r.imps.map(function (i) { return esc(S.players[i]); }).join(' ו');
     return '<section class="screen center">' +
-      xl('print') + '<h2>נתפס' + (many ? 'ו' : '') + '!</h2>' +
-      '<p class="sub">' + who + ' — ' + (many ? 'אתם המתחזים' : 'המתחזה') + '.<br>הזדמנות אחרונה: נחשו בקול את המילה הסודית.</p>' +
+      xl('print') + '<h2>' + (many ? 'המתחזים נחשפו!' : 'המתחזה נחשף!') + '</h2>' +
+      '<p class="sub">' + who + (many ? ' — אלה המתחזים.' : ' — זה המתחזה.') + '<br>הזדמנות אחרונה: נסו לנחש בקול את המילה הסודית.</p>' +
       '<div class="secret" data-tab="המילה"><p class="sub">רק אחרי הניחוש —</p><button class="btn secondary small" data-a="peek">' + (r.peek ? esc(r.word) : 'הצג את המילה') + '</button></div>' +
       '<div class="grow"></div>' +
       '<div class="btn-row" style="width:100%"><button class="btn good" data-a="guess" data-v="1">ניחוש נכון</button>' +
@@ -288,10 +309,11 @@
 
   V.result = function () {
     var r = S.round, o = r.outcome, civ = o.winner === 'civ';
+    var many = r.imps.length > 1;
     var reasons = {
-      caught: 'המתחזה נתפס ולא הצליח לנחש את המילה',
-      guessed: 'המתחזה נתפס — אבל ניחש את המילה!',
-      escaped: 'הקבוצה האשימה את האדם הלא נכון'
+      caught: many ? 'המתחזים נחשפו ולא הצליחו לנחש את המילה' : 'המתחזה נחשף ולא הצליח לנחש את המילה',
+      guessed: many ? 'המתחזים נחשפו — אבל ניחשו את המילה!' : 'המתחזה נחשף — אבל ניחש את המילה!',
+      escaped: many ? 'הקבוצה לא חשפה את כל המתחזים' : 'הקבוצה חשדה באדם הלא נכון'
     };
     var imps = r.imps.map(function (i) { return esc(S.players[i]); }).join(', ');
     return '<section class="screen">' +
@@ -310,8 +332,9 @@
   function xl(name) { return icon(name).replace('class="ic ', 'class="ic ic-xl '); }
 
   function scoreRows(deltas) {
-    var list = Object.keys(S.scores).map(function (n) { return { n: n, p: S.scores[n] }; });
-    S.players.forEach(function (n) { if (n.trim() && !(n in S.scores)) list.push({ n: n, p: 0 }); });
+    var list = deltas
+      ? S.players.map(function (n) { return { n: n, p: S.scores[n] || 0 }; })
+      : Object.keys(S.scores).map(function (n) { return { n: n, p: S.scores[n] }; });
     list.sort(function (a, b) { return b.p - a.p; });
     if (!list.length) return '<p class="sub">עדיין אין ניקוד</p>';
     return list.map(function (x, i) {
@@ -384,13 +407,14 @@
       save(); render();
     },
     start: startRound,
-    show: function () { S.round.shown = true; vibrate(30); render(); },
+    show: function () { if (tooSoon()) return; S.round.shown = true; vibrate(30); render(); },
     next: function () {
+      if (tooSoon()) return;
       var r = S.round;
       r.shown = false;
-      if (r.turn < S.players.length - 1) { r.turn++; render(); } else go('discuss');
+      if (r.turn < S.players.length - 1) { r.turn++; save(); render(); } else go('discuss');
     },
-    pause: function () { S.round.paused = !S.round.paused; render(); },
+    pause: function () { S.round.paused = !S.round.paused; save(); render(); },
     vote: function (v) {
       var r = S.round, i = r.votes.indexOf(+v);
       if (i !== -1) r.votes.splice(i, 1);
@@ -436,12 +460,9 @@
     if (nxt) nxt.focus(); else e.target.blur();
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) A.close(); });
-  // אזהרה לפני רענון באמצע סיבוב
-  window.addEventListener('beforeunload', function (e) {
-    if (['reveal', 'discuss', 'vote', 'guess'].indexOf(S.screen) !== -1) { e.preventDefault(); e.returnValue = ''; }
-  });
 
   load();
   render();
+  if (S.screen === 'discuss') runTimer();
   window.__game = S; // לבדיקות
 })();

@@ -23,12 +23,14 @@ const SHOTS = process.env.SHOTS;
     const seen = [];
     for (let i = 0; i < n; i++) {
       assert.equal(await page.locator('.secret[data-role]').count(), 0, 'secret hidden before tap');
+      await page.waitForTimeout(360);
       await click('show');
       const role = await page.getAttribute('.secret', 'data-role');
       const word = role === 'civ' ? await page.textContent('#secret-word') : null;
       const text = await page.textContent('.secret');
       seen.push({ role, word, text });
       if (i === 0) await shot(role === 'imp' ? '3-imposter' : '3-word');
+      await page.waitForTimeout(360);
       await click('next');
     }
     return seen;
@@ -128,6 +130,9 @@ const SHOTS = process.env.SHOTS;
   g = await game();
   assert.deepEqual(g.scores, saved, 'scores persist');
   assert.deepEqual(g.players, P, 'players persist');
+  assert.equal(g.screen, 'result', 'result screen survives reload');
+  await goto('setup');
+  await goto('home');
   await goto('scores');
   await shot('8-scores');
   assert.ok((await page.textContent('#app')).includes('דנה'));
@@ -198,6 +203,7 @@ const SHOTS = process.env.SHOTS;
   assert.equal(new Set(res.got.slice(0, res.n)).size, res.n, 'no repeats until pool exhausted');
 
   // 8. חוקים + שלמות מאגר המילים
+  await page.evaluate(() => localStorage.clear());
   await page.goto(URL);
   await click('rules');
   assert.ok(await page.isVisible('.sheet'));
@@ -206,6 +212,52 @@ const SHOTS = process.env.SHOTS;
   assert.ok(await page.isHidden('#modal'));
   const data = await page.evaluate(() => window.CATEGORIES.map(c => ({ id: c.id, n: c.words.length, dup: c.words.length - new Set(c.words).size })));
   data.forEach(c => { assert.ok(c.n >= 20, c.id + ' has >=20 words'); assert.equal(c.dup, 0, c.id + ' has duplicates'); });
+  const cross = await page.evaluate(() => { const all = window.CATEGORIES.flatMap(c => c.words); return all.filter((w, i) => all.indexOf(w) !== i); });
+  assert.deepEqual(cross, [], 'no word appears in two categories');
+
+  // 10. לחיצה כפולה לא חושפת ולא מדלגת; רענון באמצע סיבוב משחזר אותו
+  await setup(['אורי', 'בר', 'גיא', 'דור', 'הדר'], 2);
+  await click('timer');
+  await goto('cats');
+  await click('start');
+  await page.waitForTimeout(360);
+  await page.dblclick('[data-a="show"]');
+  g = await game();
+  assert.equal(g.round.turn, 0, 'double tap does not skip a player');
+  assert.equal(g.round.shown, true, 'double tap leaves the card open');
+  await page.waitForTimeout(360);
+  await page.dblclick('[data-a="next"]');
+  g = await game();
+  assert.equal(g.round.turn, 1);
+  assert.equal(g.round.shown, false, 'double tap on hide does not reveal the next player');
+  const before10 = g.round;
+  await page.goto(URL); // רענון באמצע חלוקת התפקידים
+  g = await game();
+  assert.equal(g.screen, 'reveal', 'round restored after reload');
+  assert.equal(g.round.word, before10.word);
+  assert.deepEqual(g.round.imps, before10.imps);
+  assert.equal(g.round.turn, 1, 'same player turn after reload');
+  assert.equal(await page.locator('.secret[data-role]').count(), 0, 'card hidden after reload');
+  for (let i = 1; i < 5; i++) { await page.waitForTimeout(360); await click('show'); await page.waitForTimeout(360); await click('next'); }
+  assert.equal((await game()).screen, 'discuss');
+  await page.waitForTimeout(1200);
+  await page.goto(URL); // רענון באמצע הדיון
+  g = await game();
+  assert.equal(g.screen, 'discuss');
+  assert.equal(g.round.paused, true, 'timer comes back paused');
+  const left10 = g.round.left;
+  await page.waitForTimeout(1300);
+  assert.equal((await game()).round.left, left10, 'paused timer does not run');
+  await click('pause');
+  await page.waitForTimeout(1300);
+  assert.ok((await game()).round.left < left10, 'timer resumes');
+  await goto('vote');
+  for (const i of g.round.imps) await page.click(`[data-a="vote"][data-v="${i}"]`);
+  await click('accuse');
+  assert.ok((await page.textContent('#app')).includes('המתחזים נחשפו'), 'plural wording for two imposters');
+  await page.click('[data-a="guess"][data-v="0"]');
+  assert.ok((await page.textContent('.result-banner')).includes('המתחזים נחשפו ולא הצליחו'), 'plural result reason');
+  assert.equal(await page.locator('.score-row').count(), 5, 'result lists only current players');
 
   // 9. הגרלה הוגנת: כל שחקן יוצא מתחזה בערך באותה תדירות
   const dist = await page.evaluate(() => {
