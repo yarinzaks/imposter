@@ -352,3 +352,7 @@ body[data-screen="result"] .screen.enter .result-banner { animation: drop .5s cu
 
 .link { background: none; border: 0; padding: 6px 2px; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .sheet .link { align-self: center; font-size: .9rem; opacity: .7; }
+
+.news { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; line-height: 1.5; }
+.news li { position: relative; padding-inline-start: 22px; }
+.news li::before { content: ''; position: absolute; inset-inline-start: 2px; top: .55em; width: 9px; height: 9px; border-radius: 50%; background: var(--red, #ee6248); border: 2px solid var(--ink); }

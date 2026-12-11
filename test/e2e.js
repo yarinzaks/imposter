@@ -320,6 +320,24 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await p2.waitForFunction(() => navigator.serviceWorker.controller);
   assert.equal(await p2.evaluate(async () => (await caches.keys()).length), 1, 'files cached for offline');
   assert.equal(await p2.locator('#update').count(), 0, 'no update notice on first install');
+  // מה חדש: לא בהתקנה ראשונה, כן אחרי עדכון, ורק פעם אחת
+  assert.ok(await p2.isHidden('#modal'), 'no news on a first visit');
+  await p2.evaluate(() => { localStorage.setItem('hamitchaze.ver', '1.0'); });
+  await p2.reload();
+  assert.ok((await p2.innerText('#modal .sheet')).includes('מה חדש'), 'news shown after an update');
+  if (process.env.SHOTS) await p2.screenshot({ path: path.join(process.env.SHOTS, 'news.png') });
+  await p2.click('[data-a="close"]');
+  await p2.reload();
+  assert.ok(await p2.isHidden('#modal'), 'news shown only once');
+  // מי שמתעדכן מגרסה שעוד לא זכרה מספר גרסה
+  await p2.click('[data-a="go"][data-v="setup"]');
+  await p2.click('[data-a="hint"]');
+  await p2.click('[data-a="hint"]');
+  assert.ok(await p2.evaluate(() => !!localStorage.getItem('hamitchaze.v1')), 'settings saved');
+  await p2.evaluate(() => { localStorage.removeItem('hamitchaze.ver'); });
+  await p2.reload();
+  assert.ok(await p2.isVisible('#modal .sheet'), 'news shown to players coming from an older version');
+  await p2.click('[data-a="close"]');
   // התקנה למסך הבית: כפתור במסך הבית, הסבר לפי סוג המכשיר, ונעלם כשהמשחק כבר מותקן
   assert.equal(await page.locator('[data-a="install"]').count(), 0, 'no install button when opened as a file');
   await p2.click('[data-a="install"]');
