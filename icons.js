@@ -1,0 +1,89 @@
+// סט האייקונים של המשחק — מצויר ביד כ-SVG, בסגנון הדפס דו-צבעי:
+// שכבת צבע (tint) מוסטת מעט מתחת לקו דיו, כמו הדפסה שלא התיישרה עד הסוף.
+(function () {
+  'use strict';
+  function pt(cx, cy, r, deg) {
+    var a = deg * Math.PI / 180;
+    return (cx + r * Math.cos(a)).toFixed(1) + ' ' + (cy + r * Math.sin(a)).toFixed(1);
+  }
+  function poly(cx, cy, radii, n, start) {
+    var d = '';
+    for (var i = 0; i < n; i++) d += (i ? 'L' : 'M') + pt(cx, cy, radii[i % radii.length], start + i * 360 / n);
+    return d + 'Z';
+  }
+  var mane = poly(24, 24, [19, 14.5], 22, -90);
+  var penta = poly(24, 24, [6.5], 5, -90);
+  var seams = [0, 1, 2, 3, 4].map(function (k) {
+    var a = -90 + k * 72;
+    return 'M' + pt(24, 24, 6.5, a) + 'L' + pt(24, 24, 12, a) + 'L' + pt(24, 24, 17, a - 21) + 'M' + pt(24, 24, 12, a) + 'L' + pt(24, 24, 17, a + 21);
+  }).join('');
+  var mask = 'M6 20 q18 -7 36 0 q0 9 -8 10 q-7 1 -10 -4.5 q-3 5.5 -10 4.5 q-8 -1 -8 -10Z';
+
+  // כל אייקון: t = שכבת צבע, i = קווי דיו, f = מילוי דיו, p = מילוי בצבע הנייר, x = תוספת גולמית
+  var I = {
+    food: { t: 'M6 23 a18 18 0 0 0 36 0Z', i: 'M6 23 a18 18 0 0 0 36 0Z M14 30 q4 3 8 0 t8 0 M10 23 q2 -4 5 -1', x: '<circle class="p i" cx="15" cy="18" r="4.6"/><circle class="p i" cx="33" cy="18" r="4.6"/><circle class="p i" cx="24" cy="15" r="5.2"/>', f: 'M17 35.5 a.9 .9 0 1 0 .1 0Z M30 36 a.9 .9 0 1 0 .1 0Z M24 38.5 a.9 .9 0 1 0 .1 0Z' },
+    animals: { t: mane, i: mane + 'M24 30 v1.5 q-2.5 2.6 -4.6 .4 M24 31.5 q2.5 2.6 4.6 .4', x: '<circle class="p i" cx="24" cy="25" r="9.5"/>', f: 'M21.6 27 h4.8 l-2.4 3Z M20 22 a1.2 1.2 0 1 0 .1 0Z M28 22 a1.2 1.2 0 1 0 .1 0Z' },
+    places: { t: 'M24 42 C24 42 11 28 11 19 a13 13 0 0 1 26 0 C37 28 24 42 24 42Z', i: 'M24 42 C24 42 11 28 11 19 a13 13 0 0 1 26 0 C37 28 24 42 24 42Z', x: '<circle class="p i" cx="24" cy="19" r="4.6"/><path class="i" stroke-dasharray="1 4" d="M5 43 q5 -7 11 -3 M32 41 q6 -4 11 1"/>' },
+    jobs: { t: 'M14 26 h20 v9 h-20Z', i: 'M14 26 a7 7 0 0 1 -1 -13.5 a8 8 0 0 1 11 -5 a8 8 0 0 1 11 5 a7 7 0 0 1 -1 13.5Z M14 26 v9 h20 v-9 M20 26 v-6 M24 26 v-8 M28 26 v-6 M12 41 h24' },
+    objects: { t: 'M6 24 a18 18 0 0 1 36 0 q-3 -4 -6 0 q-3 -4 -6 0 q-3 -4 -6 0 q-3 -4 -6 0 q-3 -4 -6 0 q-3 -4 -6 0Z', i: 'M6 24 a18 18 0 0 1 36 0 q-3 -4 -6 0 q-3 -4 -6 0 q-3 -4 -6 0 q-3 -4 -6 0 q-3 -4 -6 0 q-3 -4 -6 0Z M24 23 v15 a4 4 0 0 1 -8 0 M24 6 v-2.5 M24 6 q-7 6 -6 16 M24 6 q7 6 6 16' },
+    sports: { t: 'M24 7 a17 17 0 1 0 .1 0Z', i: 'M24 7 a17 17 0 1 0 .1 0Z' + seams, f: penta },
+    israel: { t: 'M24 43 C17 43 13 39 13 33 C10 33.5 6.5 32 5 28.5 C8 27 11 27.5 13 29 V14 a3.25 3.25 0 0 1 6.5 0 V22 h1 V9.5 a3.5 3.5 0 0 1 7 0 V22 h1 V14 a3.25 3.25 0 0 1 6.5 0 V29 C37 27.5 40 27 43 28.5 C41.5 32 38 33.5 35 33 C35 39 31 43 24 43Z', i: 'M24 43 C17 43 13 39 13 33 C10 33.5 6.5 32 5 28.5 C8 27 11 27.5 13 29 V14 a3.25 3.25 0 0 1 6.5 0 V22 h1 V9.5 a3.5 3.5 0 0 1 7 0 V22 h1 V14 a3.25 3.25 0 0 1 6.5 0 V29 C37 27.5 40 27 43 28.5 C41.5 32 38 33.5 35 33 C35 39 31 43 24 43Z', x: '<path class="p i" d="M17.5 33 q6.5 -5.5 13 0 q-6.5 5.5 -13 0Z"/>', f: 'M24 31 a2 2 0 1 0 .1 0Z' },
+    holidays: { g: 'rotate(12 24 24)', t: 'M14 16 h20 v14 l-10 11 l-10 -11Z', i: 'M14 16 h20 v14 l-10 11 l-10 -11Z M24 16 v-9 M21 7 h6 M21 22 h5.5 v8 h-6.5', x: '<path class="i" transform="rotate(-12 24 24)" d="M5 37 q3 5 9 6 M43 33 q-1 5 -6 8"/>' },
+    home: { t: 'M11 21 L24 10 L37 21 V40 H11Z', i: 'M6 23 L24 8 L42 23 M11 19.5 V40 H37 V19.5 M33 15.5 v-6 h4 v9.5', x: '<path class="p i" d="M20.5 40 v-10 h7 v10"/><path class="i" d="M14.5 25 h4 v4 h-4Z M30 25 h4 v4 h-4Z"/>', f: 'M25.5 35 a.8 .8 0 1 0 .1 0Z' },
+    transport: { t: 'M14 8 h20 a5 5 0 0 1 5 5 v25 h-30 v-25 a5 5 0 0 1 5 -5Z', i: 'M14 8 h20 a5 5 0 0 1 5 5 v25 h-30 v-25 a5 5 0 0 1 5 -5Z M12 38 v4 h5 v-4 M31 38 v4 h5 v-4 M9 17 h-3 v5 M39 17 h3 v5 M19 11.5 h10 M21 32 h6', x: '<path class="p i" d="M13 15 h22 v10 h-22Z"/><path class="i" d="M24 15 v10"/>', f: 'M15 30 a2 2 0 1 0 .1 0Z M33 30 a2 2 0 1 0 .1 0Z' },
+    nature: { t: 'M4 40 L18 16 L26 29 L31 22 L44 40Z', i: 'M4 40 L18 16 L26 29 L31 22 L44 40Z M14.5 22 l3 2.6 l2 -2.2 l2.4 2.2 M35 6 a5 5 0 1 0 .1 0Z M2 40 h44' },
+    school: { g: 'rotate(-45 24 24)', t: 'M7 19 h27 l8 5 l-8 5 h-27Z', i: 'M7 19 h27 l8 5 l-8 5 h-27Z M12 19 v10 M15 19 v10 M34 19 v10 M15 24 h19', f: 'M39.4 22.4 L42 24 L39.4 25.6Z', x: '<path class="i" transform="rotate(45 24 24)" d="M26 43 q3 -3 6 0 t6 0 t5 -1"/>' },
+    feelings: { t: 'M24 41 C10 31 6 23 6 17 a9.2 9.2 0 0 1 18 -3 a9.2 9.2 0 0 1 18 3 c0 6 -4 14 -18 24Z', i: 'M24 41 C10 31 6 23 6 17 a9.2 9.2 0 0 1 18 -3 a9.2 9.2 0 0 1 18 3 c0 6 -4 14 -18 24Z M19.5 27 q4.5 4 9 0 M41 3 v5 M38.5 5.5 h5', f: 'M19 20 a1.3 1.3 0 1 0 .1 0Z M29 20 a1.3 1.3 0 1 0 .1 0Z' },
+    tech: { t: 'M12 5 h14 a4 4 0 0 1 4 4 v30 a4 4 0 0 1 -4 4 h-14 a4 4 0 0 1 -4 -4 v-30 a4 4 0 0 1 4 -4Z', i: 'M12 5 h14 a4 4 0 0 1 4 4 v30 a4 4 0 0 1 -4 4 h-14 a4 4 0 0 1 -4 -4 v-30 a4 4 0 0 1 4 -4Z M16 9 h6 M17 39 h4', x: '<path class="p i" d="M24 14 h16 a3 3 0 0 1 3 3 v8 a3 3 0 0 1 -3 3 h-8 l-4.5 4.5 v-4.5 h-3.500 a3 3 0 0 1 -3 -3 v-8 a3 3 0 0 1 3 -3Z"/>', f: 'M27 20 a1.3 1.3 0 1 0 .1 0Z M32 20 a1.3 1.3 0 1 0 .1 0Z M37 20 a1.3 1.3 0 1 0 .1 0Z' },
+
+    // ממשק
+    nopeek: { t: 'M4 24 q20 -17 40 0 q-20 17 -40 0Z', i: 'M4 24 q20 -17 40 0 q-20 17 -40 0Z M9 41 L39 7', x: '<circle class="p i" cx="24" cy="24" r="6"/>', f: 'M24 21.5 a2.5 2.5 0 1 0 .1 0Z' },
+    talk: { t: 'M8 6 h20 a4 4 0 0 1 4 4 v9 a4 4 0 0 1 -4 4 h-12 l-6 5 v-5 h-2 a4 4 0 0 1 -4 -4 v-9 a4 4 0 0 1 4 -4Z', i: 'M8 6 h20 a4 4 0 0 1 4 4 v9 a4 4 0 0 1 -4 4 h-12 l-6 5 v-5 h-2 a4 4 0 0 1 -4 -4 v-9 a4 4 0 0 1 4 -4Z M11 12 h14 M11 17 h9', x: '<path class="p i" d="M24 23 h16 a4 4 0 0 1 4 4 v7 a4 4 0 0 1 -4 4 h-1 v5 l-6 -5 h-9 a4 4 0 0 1 -4 -4 v-7 a4 4 0 0 1 4 -4Z"/>', f: 'M27 29 a1.3 1.3 0 1 0 .1 0Z M32 29 a1.3 1.3 0 1 0 .1 0Z M37 29 a1.3 1.3 0 1 0 .1 0Z' },
+    ballot: { t: 'M7 24 h34 v18 h-34Z', i: 'M7 24 h34 v18 h-34Z M16 24 h16 M4 24 h40', x: '<path class="p i" transform="rotate(-8 24 16)" d="M18 24 v-17 h12 v17"/><path class="i" transform="rotate(-8 24 16)" d="M21.500 11 l5 5 m0 -5 l-5 5 M21 20 h6"/>' },
+    print: { t: 'M20 6 a14 14 0 1 0 .1 0Z', i: 'M20 6 a14 14 0 1 0 .1 0Z M12.500 23 a7.500 7.500 0 0 1 15 0 v3 M16 23.500 a4 4 0 0 1 8 0 v5.500 M20 23 v7 M12.500 27 v1.500 M30 30 l3 3', x: '<path class="i" style="stroke-width:5" d="M34 34 L42 42"/>' },
+    cup: { t: 'M14 7 h20 v11 a10 10 0 0 1 -20 0Z', i: 'M14 7 h20 v11 a10 10 0 0 1 -20 0Z M14 10 h-5 a6 6 0 0 0 6.500 9.500 M34 10 h5 a6 6 0 0 1 -6.500 9.500 M24 28 v6 M18 34 h12 v6 h-12Z M14 41 h20', f: poly(24, 16, [4.6, 2], 10, -90) },
+    mask: { t: mask, i: mask + 'M6 20 q-3 -1 -4 -4 M42 20 q3 -1 4 -4', x: '<ellipse class="p i" cx="16" cy="22.500" rx="4.200" ry="2.600"/><ellipse class="p i" cx="32" cy="22.500" rx="4.200" ry="2.600"/>' },
+    back: { i: 'M9 24 h30 M28 13 l11 11 l-11 11' },
+    play: { f: 'M16 10 L37 24 L16 38Z' },
+    pause: { x: '<path class="i" style="stroke-width:5" d="M17 11 v26 M31 11 v26"/>' },
+    again: { i: 'M39 24 a15 15 0 1 1 -5 -11.200 M35 5 v8.500 h-8.500' },
+    plus: { i: 'M24 10 v28 M10 24 h28' },
+    sound: { t: 'M6 18 h8 l11 -9 v30 l-11 -9 h-8Z', i: 'M6 18 h8 l11 -9 v30 l-11 -9 h-8Z M31 18 q5 6 0 12 M36 12 q10 12 0 24' },
+    clock: { t: 'M24 8 a17 17 0 1 0 .1 0Z', i: 'M24 8 a17 17 0 1 0 .1 0Z M24 15 v10 l7 5 M19 3.5 h10 M24 3.5 v4.5 M37.500 10.500 l3 3' },
+    bulb: { t: 'M24 5 a13 13 0 0 0 -7 24 v4 h14 v-4 a13 13 0 0 0 -7 -24Z', i: 'M24 5 a13 13 0 0 0 -7 24 v4 h14 v-4 a13 13 0 0 0 -7 -24Z M19 38 h10 M21 43 h6 M20 22 l4 -4 l4 4 M24 18 v15' },
+    people: { t: 'M17 9 a6.500 6.500 0 1 0 .1 0Z M5 40 a12 12 0 0 1 24 0Z', i: 'M17 9 a6.500 6.500 0 1 0 .1 0Z M5 40 a12 12 0 0 1 24 0Z M31 12 a5.500 5.500 0 1 1 0 11 M34 29 a11 11 0 0 1 9 11 h-8' }
+  };
+
+  window.icon = function (name, tint) {
+    var d = I[name];
+    if (!d) return '';
+    return '<svg class="ic ic-' + name + '" viewBox="0 0 48 48" aria-hidden="true"' + (tint ? ' style="--tint:var(--' + tint + ')"' : '') + '>' +
+      '<g' + (d.g ? ' transform="' + d.g + '"' : '') + '>' +
+      (d.t ? '<path class="t" transform="translate(2.200 2.200)" d="' + d.t + '"/>' : '') +
+      (d.i ? '<path class="i" d="' + d.i + '"/>' : '') +
+      (d.x || '') +
+      (d.f ? '<path class="f" d="' + d.f + '"/>' : '') +
+      '</g></svg>';
+  };
+
+  // סמל המשחק: דמות מקורית שמציצה מאחורי מסכה על מקל
+  window.logoSvg = function () {
+    return '<svg class="logo-svg" viewBox="0 0 120 120" role="img" aria-label="המתחזה">' +
+      '<path class="c-navy" transform="translate(3 3)" d="M20 118 C22 98 40 93 60 93 C80 93 98 98 100 118Z"/>' +
+      '<path class="i" d="M20 118 C22 98 40 93 60 93 C80 93 98 98 100 118"/>' +
+      '<path class="i" d="M52 95 l8 9 l8 -9"/>' +
+      '<circle class="p i" cx="60" cy="66" r="29"/>' +
+      '<path class="c-navy" transform="translate(3 2)" d="M35 47 C35 20 85 20 85 47Z"/>' +
+      '<path class="i" d="M35 47 C35 20 85 20 85 47Z"/>' +
+      '<path class="c-mustard i" d="M35.500 40 h49 l.500 7 h-50Z"/>' +
+      '<path class="i" style="stroke-width:5" d="M25 48 h70"/>' +
+      '<ellipse class="f" cx="73" cy="65" rx="3.600" ry="4.600"/>' +
+      '<path class="i" d="M66 55 q7 -5 14 -1"/>' +
+      '<path class="i" d="M53 83 q9 6 18 -3"/>' +
+      '<g class="held"><path class="i" style="stroke-width:4" d="M31 72 L17 108"/>' +
+      '<path class="c-red" transform="translate(2.500 2.500)" d="M26 58 q17 -9 35 -1 q3 14 -12 16 q-18 3 -23 -15Z"/>' +
+      '<path class="i" d="M26 58 q17 -9 35 -1 q3 14 -12 16 q-18 3 -23 -15Z"/>' +
+      '<ellipse class="p i" cx="45" cy="64.500" rx="6" ry="3.600"/></g>' +
+      '</svg>';
+  };
+})();

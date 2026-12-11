@@ -1,0 +1,558 @@
+(function () {
+  'use strict';
+
+  var STORE_KEY = 'hamitchaze.v1';
+  var MIN_PLAYERS = 3, MAX_PLAYERS = 20;
+  var app = document.getElementById('app');
+  var modal = document.getElementById('modal');
+  var CATS = window.CATEGORIES;
+
+  var IN_ROUND = ['reveal', 'ready', 'discuss', 'result'];
+
+  var S = {
+    screen: 'home',
+    players: ['', '', '', ''],
+    imposters: 1,
+    hint: true,
+    sound: true,
+    timerOn: false, // הגבלת זמן לדיון — כבויה כברירת מחדל
+    timerMin: 3,
+    cats: CATS.map(function (c) { return c.id; }),
+    scores: {},
+    used: [],
+    round: null,
+    error: ''
+  };
+
+  // ---------- אחסון ----------
+  function load() {
+    try {
+      var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      if (!d) return;
+      if (Array.isArray(d.players) && d.players.length >= MIN_PLAYERS) S.players = d.players.slice(0, MAX_PLAYERS).map(String);
+      if (typeof d.hint === 'boolean') S.hint = d.hint;
+      if (typeof d.sound === 'boolean') S.sound = d.sound;
+      if (d.timerMin >= 1 && d.timerMin <= 10) S.timerMin = d.timerMin | 0;
+      if (typeof d.timerOn === 'boolean') S.timerOn = d.timerOn;
+      if (Array.isArray(d.cats)) {
+        var valid = d.cats.filter(function (id) { return CATS.some(function (c) { return c.id === id; }); });
+        if (valid.length) S.cats = valid;
+      }
+      if (d.scores && typeof d.scores === 'object') S.scores = d.scores;
+      if (Array.isArray(d.used)) S.used = d.used;
+      var r = d.round;
+      if (r && IN_ROUND.indexOf(d.screen) !== -1 && Array.isArray(r.imps) && r.cat && typeof r.word === 'string' &&
+          Array.isArray(d.players) && r.turn < d.players.length && (d.screen !== 'result' || r.outcome)) {
+        r.shown = false; r.peek = false; r.paused = true;
+        S.round = r; S.screen = d.screen;
+      }
+      S.imposters = clampImposters(d.imposters | 0 || 1);
+    } catch (e) { /* נתונים פגומים — מתחילים מחדש */ }
+  }
+  function save() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        players: S.players, imposters: S.imposters, hint: S.hint, sound: S.sound, timerOn: S.timerOn, timerMin: S.timerMin,
+        cats: S.cats, scores: S.scores, used: S.used,
+        screen: IN_ROUND.indexOf(S.screen) !== -1 ? S.screen : null,
+        round: IN_ROUND.indexOf(S.screen) !== -1 ? S.round : null
+      }));
+    } catch (e) { /* אחסון לא זמין */ }
+  }
+
+  // ---------- עזר ----------
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function rand(n) { return Math.floor(Math.random() * n); }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = rand(i + 1); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function maxImposters() { return Math.max(1, Math.floor((S.players.length - 1) / 2)); }
+  function clampImposters(n) { return Math.min(Math.max(1, n), maxImposters()); }
+  function names() {
+    return S.players.map(function (p, i) { return p.trim() || ('שחקן ' + (i + 1)); });
+  }
+  function fmt(sec) {
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function vibrate(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+
+  // ---------- צלילים ----------
+  // צלילים קצרים שמסונתזים ב-Web Audio. אם הדפדפן חוסם שמע — המשחק ממשיך בשקט.
+  var Snd = (function () {
+    var ctx = null;
+    function ac() {
+      if (!S.sound) return null;
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = ctx || new AC();
+        if (ctx.state === 'suspended') ctx.resume();
+        return ctx;
+      } catch (e) { return null; }
+    }
+    function tone(c, f, at, dur, type, vol, f2) {
+      var o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(f, t);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol || 0.15, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(c.destination);
+      o.start(t); o.stop(t + dur + 0.03);
+    }
+    function hiss(c, at, dur, vol, from, to) {
+      var n = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+      for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      var src = c.createBufferSource(), flt = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + at;
+      src.buffer = buf; flt.type = 'bandpass'; flt.Q.value = 1.2;
+      flt.frequency.setValueAtTime(from, t); flt.frequency.exponentialRampToValueAtTime(to, t + dur);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(flt); flt.connect(g); g.connect(c.destination); src.start(t);
+    }
+    function play(fn) { var c = ac(); if (!c) return; try { fn(c); } catch (e) {} }
+    return {
+      tap: function () { play(function (c) { tone(c, 520, 0, 0.05, 'triangle', 0.07, 380); }); },
+      flip: function () { play(function (c) { hiss(c, 0, 0.22, 0.22, 500, 4200); tone(c, 300, 0.16, 0.12, 'triangle', 0.1, 620); }); },
+      hide: function () { play(function (c) { hiss(c, 0, 0.16, 0.16, 3600, 500); }); },
+      tick: function () { play(function (c) { tone(c, 880, 0, 0.035, 'square', 0.05); }); },
+      land: function () { play(function (c) { tone(c, 523, 0, 0.14, 'triangle', 0.16); tone(c, 784, 0.1, 0.3, 'triangle', 0.16); }); },
+      reveal: function () {
+        play(function (c) {
+          for (var k = 0; k < 7; k++) tone(c, 150 + k * 14, k * 0.07, 0.07, 'sawtooth', 0.05);
+          hiss(c, 0.5, 0.35, 0.2, 6000, 900);
+          tone(c, 196, 0.52, 0.7, 'sawtooth', 0.09); tone(c, 294, 0.52, 0.7, 'triangle', 0.12); tone(c, 392, 0.52, 0.8, 'triangle', 0.1);
+        });
+      },
+      win: function () { play(function (c) { [392, 494, 587, 784].forEach(function (f, k) { tone(c, f, k * 0.11, k === 3 ? 0.45 : 0.14, 'triangle', 0.15); }); }); },
+      low: function () { play(function (c) { tone(c, 660, 0, 0.06, 'sine', 0.08); }); },
+      timeup: function () { play(function (c) { [0, 0.22, 0.44].forEach(function (at) { tone(c, 740, at, 0.16, 'square', 0.1); }); tone(c, 370, 0.66, 0.5, 'square', 0.1); }); }
+    };
+  })();
+
+  // ---------- לוגיקת סיבוב ----------
+  function pickWord() {
+    var pool = [];
+    CATS.forEach(function (c) {
+      if (S.cats.indexOf(c.id) === -1) return;
+      c.words.forEach(function (w) { pool.push({ cat: c, word: w, key: c.id + ':' + w }); });
+    });
+    var fresh = pool.filter(function (x) { return S.used.indexOf(x.key) === -1; });
+    if (!fresh.length) { // כל המילים שוחקו — מאפסים את ההיסטוריה של הקטגוריות שנבחרו
+      S.used = S.used.filter(function (k) { return S.cats.indexOf(k.split(':')[0]) === -1; });
+      fresh = pool;
+    }
+    var pick = fresh[rand(fresh.length)];
+    S.used.push(pick.key);
+    return pick;
+  }
+
+  function startRound() {
+    var ns = names();
+    var lower = ns.map(function (n) { return n.toLowerCase(); });
+    var dup = lower.some(function (n, i) { return lower.indexOf(n) !== i; });
+    if (dup) { S.error = 'יש שני שחקנים עם אותו שם — שנו אחד מהם'; S.screen = 'setup'; return render(); }
+    if (!S.cats.length) { S.error = 'בחרו לפחות קטגוריה אחת'; return render(); }
+    S.error = '';
+    S.players = ns;
+    S.imposters = clampImposters(S.imposters);
+    var pick = pickWord();
+    var idx = shuffle(ns.map(function (_, i) { return i; }));
+    var imps = idx.slice(0, S.imposters);
+    S.round = {
+      word: pick.word, cat: pick.cat,
+      imps: imps,
+      turn: 0, shown: false,
+      starter: rand(ns.length),
+      timed: S.timerOn, left: S.timerOn ? S.timerMin * 60 : 0, paused: false,
+      outcome: null, deltas: {}
+    };
+    tapAt = Date.now();
+    go('reveal');
+  }
+
+  // לחיצה כפולה על אותו מקום במסך לא תחשוף ולא תסתיר כרטיס בטעות
+  var tapAt = 0, TAP_GAP = 350;
+  function tooSoon() {
+    var now = Date.now();
+    if (now - tapAt < TAP_GAP) return true;
+    tapAt = now; return false;
+  }
+
+  function isImp(i) { return S.round.imps.indexOf(i) !== -1; }
+
+  // ניקוד — אופציונלי: הקבוצה מחליטה בעצמה מי ניצח אחרי החשיפה
+  function award(winner) {
+    var r = S.round;
+    if (!r || !r.outcome || r.outcome.winner) return;
+    r.outcome.winner = winner;
+    Snd.win();
+    r.deltas = {};
+    S.players.forEach(function (n, i) {
+      var d = 0;
+      if (winner === 'civ' && !isImp(i)) d = 1;
+      if (winner === 'imp' && isImp(i)) d = 2;
+      if (d) { r.deltas[n] = d; S.scores[n] = (S.scores[n] || 0) + d; }
+    });
+    save();
+    render();
+  }
+
+  // ---------- טיימר ----------
+  var tick = null;
+  function stopTimer() { if (tick) { clearInterval(tick); tick = null; } }
+  function runTimer() {
+    stopTimer();
+    if (!S.round || !S.round.timed) return;
+    tick = setInterval(function () {
+      var r = S.round;
+      if (!r || S.screen !== 'discuss') return stopTimer();
+      if (r.paused) return;
+      r.left = Math.max(0, r.left - 1);
+      if (r.left % 5 === 0) save();
+      var el = document.getElementById('timer');
+      if (el) { el.textContent = fmt(r.left); el.classList.toggle('low', r.left <= 10); }
+      if (r.left > 0 && r.left <= 10) Snd.low();
+      if (r.left === 0) { stopTimer(); vibrate([200, 100, 200, 100, 400]); Snd.timeup(); render(); }
+    }, 1000);
+  }
+
+  // ---------- מסכים ----------
+  function go(screen) {
+    S.screen = screen;
+    save();
+    if (screen !== 'discuss') stopTimer();
+    render();
+    if (screen === 'discuss') runTimer();
+    window.scrollTo(0, 0);
+  }
+
+  var V = {};
+
+  V.home = function () {
+    var hasScores = Object.keys(S.scores).length > 0;
+    return '<section class="screen center">' +
+      '<div class="grow"></div>' +
+      '<div class="hero">' + logoSvg() + '<span class="stamp">סודי ביותר</span></div>' +
+      '<h1>ה<span class="accent">מתחזה</span></h1>' +
+      '<p class="sub">כולם מכירים את המילה הסודית.<br>חוץ מאחד. מי המתחזה?</p>' +
+      '<div class="grow"></div>' +
+      '<div class="stack" style="width:100%">' +
+      '<button class="btn" data-a="go" data-v="setup">' + icon('play') + 'משחק חדש</button>' +
+      '<button class="btn secondary" data-a="rules">איך משחקים?</button>' +
+      (hasScores ? '<button class="btn secondary" data-a="go" data-v="scores">טבלת ניקוד</button>' : '') +
+      '</div></section>';
+  };
+
+  V.setup = function () {
+    var n = S.players.length;
+    var rows = S.players.map(function (p, i) {
+      return '<div class="player-row"><span class="num">' + (i + 1) + '</span>' +
+        '<input type="text" maxlength="16" data-i="' + i + '" value="' + esc(p) + '" placeholder="שחקן ' + (i + 1) + '" autocomplete="off" enterkeyhint="next">' +
+        '<button class="x-btn" data-a="rm" data-v="' + i + '" aria-label="הסרת שחקן"' + (n <= MIN_PLAYERS ? ' disabled' : '') + '>×</button></div>';
+    }).join('');
+    return '<section class="screen">' +
+      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="home" aria-label="חזרה">' + icon('back') + '</button><h2>שחקנים <span class="count">' + n + '</span></h2></div>' +
+      '<div class="panel">' + rows +
+      '<button class="btn secondary add-btn" data-a="add"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' + icon('plus') + 'הוספת שחקן</button></div>' +
+      '<div class="panel">' +
+      setting('mask', 'מתחזים', 'עד ' + maxImposters() + ' לפי מספר השחקנים', stepper('imp', S.imposters, S.imposters <= 1, S.imposters >= maxImposters())) +
+      setting('clock', 'הגבלת זמן', 'שעון עצר לדיון — לא חובה', '<button class="switch' + (S.timerOn ? ' on' : '') + '" data-a="timer" role="switch" aria-checked="' + S.timerOn + '" aria-label="הגבלת זמן"></button>') +
+      (S.timerOn ? setting('', 'זמן דיון', 'דקות לסיבוב', stepper('time', S.timerMin + ' דק׳', S.timerMin <= 1, S.timerMin >= 10)) : '') +
+      setting('bulb', 'רמז למתחזה', 'המתחזה רואה את הקטגוריה של המילה', '<button class="switch' + (S.hint ? ' on' : '') + '" data-a="hint" role="switch" aria-checked="' + S.hint + '" aria-label="רמז למתחזה"></button>') +
+      setting('sound', 'צלילים', 'אפקטים קוליים במשחק', '<button class="switch' + (S.sound ? ' on' : '') + '" data-a="sound" role="switch" aria-checked="' + S.sound + '" aria-label="צלילים"></button>') +
+      '</div>' +
+      '<p class="err">' + esc(S.error) + '</p>' +
+      '<div class="grow"></div>' +
+      '<button class="btn" data-a="go" data-v="cats">המשך לבחירת קטגוריות</button>' +
+      '</section>';
+  };
+  function setting(ic, label, hint, control) {
+    return '<div class="setting">' + (ic ? icon(ic) : '<span class="ic"></span>') + '<div class="grow"><div class="label">' + label + '</div><div class="hint">' + hint + '</div></div>' + control + '</div>';
+  }
+  function stepper(key, val, minOff, maxOff) {
+    return '<div class="stepper"><button data-a="step" data-k="' + key + '" data-v="-1"' + (minOff ? ' disabled' : '') + ' aria-label="פחות">−</button>' +
+      '<span id="val-' + key + '">' + val + '</span>' +
+      '<button data-a="step" data-k="' + key + '" data-v="1"' + (maxOff ? ' disabled' : '') + ' aria-label="יותר">+</button></div>';
+  }
+
+  V.cats = function () {
+    var all = S.cats.length === CATS.length;
+    var tiles = CATS.map(function (c) {
+      var on = S.cats.indexOf(c.id) !== -1;
+      return '<button class="cat' + (on ? ' on' : '') + '" data-a="cat" data-v="' + c.id + '" aria-pressed="' + on + '">' +
+        icon(c.id) + '<span>' + esc(c.name) + '</span><small>' + c.words.length + ' מילים</small></button>';
+    }).join('');
+    return '<section class="screen">' +
+      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="setup" aria-label="חזרה">' + icon('back') + '</button><h2>קטגוריות</h2>' +
+      '<button class="icon-btn" data-a="allcats">' + (all ? 'נקה הכול' : 'בחר הכול') + '</button></div>' +
+      '<div class="cats">' + tiles + '</div>' +
+      '<p class="err">' + esc(S.error) + '</p>' +
+      '<div class="grow"></div>' +
+      '<button class="btn sticky" data-a="start"' + (S.cats.length ? '' : ' disabled') + '>מתחילים!</button>' +
+      '</section>';
+  };
+
+  V.reveal = function () {
+    var r = S.round, ns = S.players, i = r.turn, name = ns[i];
+    var head = '<p class="fileno">שחקן ' + (i + 1) + ' מתוך ' + ns.length + '</p>';
+    if (!r.shown) {
+      return '<section class="screen center">' + head +
+        '<p class="sub">העבירו את המכשיר אל</p><div class="pass-name">' + esc(name) + '</div>' +
+        '<div class="secret closed" data-tab="חסוי">' + xl('nopeek') + '<p class="sub" style="color:var(--ink)">ודאו שאף אחד אחר לא מציץ</p></div>' +
+        '<div class="grow"></div>' +
+        '<button class="btn" data-a="show">אני ' + esc(name) + ' — הצג לי</button></section>';
+    }
+    var last = i === ns.length - 1;
+    var card;
+    if (isImp(i)) {
+      var mates = r.imps.length > 1 ? '<p class="sub">יש עוד ' + (r.imps.length - 1 === 1 ? 'מתחזה אחד' : (r.imps.length - 1) + ' מתחזים') + ' במשחק</p>' : '';
+      card = '<div class="secret imp" data-role="imp" data-tab="תיק אישי">' + xl('mask') + '<p class="sub">התפקיד שלך בסיבוב הזה</p><div class="stamp">מתחזה!</div>' +
+        (S.hint ? '<span class="tag">רמז — קטגוריה: ' + icon(r.cat.id) + esc(r.cat.name) + '</span>' : '<p class="sub">אין רמז. הקשיבו טוב לאחרים.</p>') +
+        mates + '</div>';
+    } else {
+      card = '<div class="secret word" data-role="civ" data-tab="תיק אישי"><span class="tag">' + icon(r.cat.id) + esc(r.cat.name) + '</span>' +
+        '<p class="sub">המילה הסודית</p><div class="big" id="secret-word">' + esc(r.word) + '</div></div>';
+    }
+    return '<section class="screen center">' + head + '<div class="pass-name">' + esc(name) + '</div>' + card +
+      '<div class="grow"></div>' +
+      '<button class="btn secondary" data-a="next">' + (last ? 'הסתר — כולם ראו' : 'הסתר והעבר הלאה') + '</button></section>';
+  };
+
+  V.ready = function () {
+    return '<section class="screen center">' +
+      '<div class="grow"></div>' + xl('mask') +
+      '<h2>כולם ראו את הכרטיס</h2>' +
+      '<p class="sub">הניחו את המכשיר במרכז.<br>בלחיצה נגריל מי פותח את הסבב.</p>' +
+      '<div class="grow"></div>' +
+      '<button class="btn" data-a="begin">' + icon('play') + 'התחל משחק</button></section>';
+  };
+
+  V.discuss = function () {
+    var r = S.round, over = r.timed && r.left === 0, many = r.imps.length > 1;
+    var timer = r.timed
+      ? '<div class="timer' + (r.left <= 10 ? ' low' : '') + '" id="timer">' + fmt(r.left) + '</div>' +
+        (over ? '<p class="err">נגמר הזמן!</p>' : '<button class="btn secondary small" data-a="pause">' + (r.paused ? icon('play') + 'המשך' : icon('pause') + 'השהה') + '</button>')
+      : xl('talk');
+    return '<section class="screen center">' +
+      '<div class="panel opener"><p class="fileno">ראשון בסבב</p>' +
+      '<div class="pass-name" id="starter">' + esc(S.players[r.starter]) + '</div></div>' +
+      '<p class="sub">כל אחד בתורו אומר מילה אחת שקשורה למילה הסודית.<br>אל תהיו ברורים מדי — ' + (many ? 'המתחזים מקשיבים!' : 'המתחזה מקשיב!') + '</p>' +
+      '<div class="grow"></div>' + timer + '<div class="grow"></div>' +
+      '<p class="sub">סיימתם לדון והחלטתם במי אתם חושדים?</p>' +
+      '<button class="btn danger" data-a="askreveal">' + icon('print') + (many ? 'חשיפת המתחזים' : 'חשיפת המתחזה') + '</button></section>';
+  };
+
+  V.result = function () {
+    var r = S.round, w = r.outcome.winner, many = r.imps.length > 1;
+    var imps = r.imps.map(function (i) { return esc(S.players[i]); }).join(many && r.imps.length === 2 ? ' ו' : ', ');
+    var scoring = w
+      ? '<div class="panel"><h3>' + (w === 'civ' ? 'הקבוצה ניצחה' : (many ? 'המתחזים ניצחו' : 'המתחזה ניצח')) + ' — ניקוד</h3>' + scoreRows(r.deltas) + '</div>'
+      : '<div class="panel"><h3>מי ניצח בסיבוב? (לא חובה)</h3><div class="btn-row">' +
+        '<button class="btn good small" style="flex:1" data-a="win" data-v="civ">הקבוצה</button>' +
+        '<button class="btn danger small" style="flex:1" data-a="win" data-v="imp">' + (many ? 'המתחזים' : 'המתחזה') + '</button></div></div>';
+    return '<section class="screen">' +
+      '<div class="result-banner ' + (w === 'civ' ? 'civ' : 'imp') + '" data-winner="' + (w || '') + '">' + xl('mask') +
+      '<p class="sub">' + (many ? 'המתחזים היו' : 'המתחזה היה') + '</p><h2 id="imp-names">' + imps + '</h2></div>' +
+      '<div class="panel">' +
+      '<div class="kv"><span>המילה הסודית</span><b id="result-word">' + esc(r.word) + '</b></div>' +
+      '<div class="kv"><span>קטגוריה</span><b>' + icon(r.cat.id) + esc(r.cat.name) + '</b></div></div>' +
+      scoring +
+      '<div class="grow"></div>' +
+      '<button class="btn" data-a="start">' + icon('again') + 'סיבוב נוסף</button>' +
+      '<button class="btn secondary" data-a="go" data-v="setup">שינוי שחקנים והגדרות</button></section>';
+  };
+
+  function xl(name) { return icon(name).replace('class="ic ', 'class="ic ic-xl '); }
+
+  function scoreRows(deltas) {
+    var list = deltas
+      ? S.players.map(function (n) { return { n: n, p: S.scores[n] || 0 }; })
+      : Object.keys(S.scores).map(function (n) { return { n: n, p: S.scores[n] }; });
+    list.sort(function (a, b) { return b.p - a.p; });
+    if (!list.length) return '<p class="sub">עדיין אין ניקוד</p>';
+    return list.map(function (x, i) {
+      return '<div class="score-row"><span class="rank r' + (i + 1) + '">' + (i + 1) + '</span><span class="nm">' + esc(x.n) + '</span>' +
+        (deltas && deltas[x.n] ? '<span class="delta">+' + deltas[x.n] + '</span>' : '') +
+        '<span class="pts">' + x.p + '</span></div>';
+    }).join('');
+  }
+
+  V.scores = function () {
+    return '<section class="screen">' +
+      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="home" aria-label="חזרה">' + icon('back') + '</button><h2>טבלת ניקוד</h2></div>' +
+      '<div class="panel">' + scoreRows(null) + '</div><div class="grow"></div>' +
+      '<button class="btn danger" data-a="reset">איפוס ניקוד</button></section>';
+  };
+
+  function rulesSheet() {
+    return '<div class="sheet" role="dialog" aria-modal="true" aria-label="איך משחקים"><h2>איך משחקים?</h2><ol>' +
+      '<li>מעבירים את המכשיר בין השחקנים. כל אחד רואה בסתר את <b>המילה הסודית</b> — חוץ מהמתחזה, שרואה רק שהוא המתחזה (ואם בחרתם — גם רמז).</li>' +
+      '<li>אחרי שהאחרון ראה, לוחצים <b>התחל משחק</b> והמשחק מגריל מי פותח את הסבב.</li>' +
+      '<li>כל שחקן בתורו אומר <b>מילה אחת</b> שקשורה למילה הסודית. מספיק ברור כדי להוכיח שאתם יודעים, מספיק עמום כדי שהמתחזה לא יבין.</li>' +
+      '<li>המתחזה מנסה להשתלב ולנחש מה המילה.</li>' +
+      '<li>מתווכחים, חושדים ומחליטים יחד מי המתחזה — ואז לוחצים על <b>חשיפה</b>.</li>' +
+      '<li><b>ניקוד (לא חובה):</b> אחרי החשיפה אפשר לסמן מי ניצח. נקודה לכל שחקן רגיל, או 2 נקודות לכל מתחזה.</li></ol>' +
+      '<button class="btn" data-a="close">הבנתי</button></div>';
+  }
+
+  var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // הגרלת הפותח: השמות מתחלפים במהירות ונעצרים על מי שהוגרל
+  function roulette() {
+    var el = document.getElementById('starter'), r = S.round;
+    if (!el) return;
+    if (calm) { el.dataset.done = '1'; Snd.land(); return; }
+    var n = 0, names = S.players;
+    el.classList.add('rolling');
+    var t = setInterval(function () {
+      if (!el.isConnected) return clearInterval(t);
+      n++;
+      if (n < 16) { el.textContent = names[(r.starter + n) % names.length]; Snd.tick(); return; }
+      clearInterval(t);
+      el.textContent = names[r.starter];
+      Snd.land();
+      el.classList.remove('rolling'); el.classList.add('landed');
+      el.dataset.done = '1';
+      vibrate(60);
+    }, 75);
+  }
+
+  function confetti() {
+    if (calm) return;
+    var box = document.createElement('div'), cols = ['#f6b42c', '#fff3d6', '#1b2748', '#57c4ad'], h = '';
+    box.className = 'confetti'; box.setAttribute('aria-hidden', 'true');
+    for (var k = 0; k < 26; k++) {
+      h += '<i style="left:' + rand(100) + '%;background:' + cols[k % 4] + ';animation-delay:' + rand(500) + 'ms;animation-duration:' + (1100 + rand(900)) + 'ms;width:' + (7 + rand(8)) + 'px;height:' + (10 + rand(10)) + 'px;--r:' + (rand(720) - 360) + 'deg"></i>';
+    }
+    box.innerHTML = h;
+    document.body.appendChild(box);
+    setTimeout(function () { box.remove(); }, 2700);
+  }
+
+  var lastScreen = null;
+  function render() {
+    app.innerHTML = V[S.screen]();
+    document.body.dataset.screen = S.screen; // כל שלב במשחק מקבל צבע רקע משלו
+    // אנימציית כניסה רק במעבר בין מסכים, לא בכל לחיצה
+    if (S.screen !== lastScreen) app.firstElementChild.classList.add('enter');
+    lastScreen = S.screen;
+  }
+
+  // ---------- אירועים ----------
+  var A = {
+    go: function (v) {
+      if (v === 'cats' || v === 'setup' || v === 'home') S.error = '';
+      save(); go(v);
+    },
+    rules: function () { modal.innerHTML = rulesSheet(); modal.hidden = false; },
+    close: function () { modal.hidden = true; modal.innerHTML = ''; },
+    add: function () {
+      if (S.players.length < MAX_PLAYERS) S.players.push('');
+      render();
+      var inputs = app.querySelectorAll('input[type=text]');
+      inputs[inputs.length - 1].focus();
+    },
+    rm: function (v) {
+      if (S.players.length > MIN_PLAYERS) S.players.splice(+v, 1);
+      S.imposters = clampImposters(S.imposters); save(); render();
+    },
+    step: function (v, el) {
+      if (el.dataset.k === 'imp') S.imposters = clampImposters(S.imposters + +v);
+      else S.timerMin = Math.min(10, Math.max(1, S.timerMin + +v));
+      save(); render();
+    },
+    hint: function () { S.hint = !S.hint; save(); render(); },
+    sound: function () { S.sound = !S.sound; save(); render(); },
+    timer: function () { S.timerOn = !S.timerOn; save(); render(); },
+    cat: function (v) {
+      var i = S.cats.indexOf(v);
+      if (i === -1) S.cats.push(v); else S.cats.splice(i, 1);
+      S.error = ''; save(); render();
+    },
+    allcats: function () {
+      S.cats = S.cats.length === CATS.length ? [] : CATS.map(function (c) { return c.id; });
+      save(); render();
+    },
+    start: startRound,
+    show: function () { if (tooSoon()) return; S.round.shown = true; vibrate(30); Snd.flip(); render(); },
+    next: function () {
+      if (tooSoon()) return;
+      Snd.hide();
+      var r = S.round;
+      r.shown = false;
+      if (r.turn < S.players.length - 1) { r.turn++; save(); render(); } else go('ready');
+    },
+    pause: function () { S.round.paused = !S.round.paused; save(); render(); },
+    begin: function () {
+      var r = S.round;
+      r.starter = rand(S.players.length); // מוגרל ברגע הלחיצה, סיכוי שווה לכל שחקן
+      r.paused = false;
+      vibrate(40);
+      go('discuss');
+      roulette();
+    },
+    askreveal: function () {
+      var many = S.round.imps.length > 1;
+      modal.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><h2>' + (many ? 'לחשוף את המתחזים?' : 'לחשוף את המתחזה?') + '</h2>' +
+        '<p class="sub">אחרי החשיפה הסיבוב נגמר.</p>' +
+        '<button class="btn danger" data-a="revealyes">כן, לחשוף</button>' +
+        '<button class="btn secondary" data-a="close">עוד לא</button></div>';
+      modal.hidden = false;
+    },
+    revealyes: function () {
+      A.close();
+      S.round.outcome = { winner: null };
+      S.round.deltas = {};
+      vibrate([80, 60, 80]);
+      go('result');
+      Snd.reveal();
+      confetti();
+    },
+    win: function (v) { award(v); },
+    reset: function () {
+      modal.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><h2>לאפס את הניקוד?</h2>' +
+        '<p class="sub">כל הנקודות של כל השחקנים יימחקו.</p>' +
+        '<button class="btn danger" data-a="resetyes">כן, לאפס</button>' +
+        '<button class="btn secondary" data-a="close">ביטול</button></div>';
+      modal.hidden = false;
+    },
+    resetyes: function () { S.scores = {}; save(); A.close(); go('home'); }
+  };
+
+  var QUIET = ['show', 'next', 'begin', 'revealyes', 'win']; // לפעולות האלה יש צליל משלהן
+  document.addEventListener('click', function (e) {
+    if (e.target === modal) return A.close();
+    var el = e.target.closest('[data-a]');
+    if (!el || el.disabled) return;
+    var fn = A[el.dataset.a];
+    if (QUIET.indexOf(el.dataset.a) === -1) Snd.tap();
+    if (fn) fn(el.dataset.v, el);
+  });
+  app.addEventListener('input', function (e) {
+    var i = e.target.dataset.i;
+    if (i !== undefined) { S.players[+i] = e.target.value; S.error = ''; save(); }
+  });
+  app.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.target.dataset.i === undefined) return;
+    var inputs = app.querySelectorAll('input[type=text]');
+    var nxt = inputs[+e.target.dataset.i + 1];
+    if (nxt) nxt.focus(); else e.target.blur();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) A.close(); });
+
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
+  }
+
+  load();
+  render();
+  if (S.screen === 'discuss') runTimer();
+  window.__game = S; // לבדיקות
+})();

@@ -1,0 +1,310 @@
+// בדיקת קצה-לקצה: node test/e2e.js
+const { chromium } = require('playwright');
+const path = require('path');
+const assert = require('assert');
+const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
+const SHOTS = process.env.SHOTS;
+const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
+
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+  const click = t => page.click(`[data-a="${t}"]`);
+  const goto = v => page.click(`[data-a="go"][data-v="${v}"]`);
+  const shot = async n => SHOTS && (await page.waitForTimeout(350), page.screenshot({ path: path.join(SHOTS, n + '.png') }));
+  const game = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__game)));
+  const text = () => page.textContent('#app');
+
+  async function setup(names, imps) {
+    await page.goto(URL);
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(URL);
+    await goto('setup');
+    while (await page.locator('input[type=text]').count() < names.length) await click('add');
+    while (await page.locator('input[type=text]').count() > names.length) await page.click('[data-a="rm"][data-v="0"]');
+    for (let i = 0; i < names.length; i++) await page.fill(`input[data-i="${i}"]`, names[i]);
+    for (let i = 1; i < imps; i++) await page.click('[data-k="imp"][data-v="1"]');
+  }
+  // כל שחקן בתורו מקבל את המכשיר, רואה את הכרטיס ומסתיר
+  async function reveal(names, from = 0) {
+    const seen = [];
+    for (let i = from; i < names.length; i++) {
+      assert.ok((await page.textContent('.pass-name')).includes(names[i]), 'device goes to ' + names[i]);
+      assert.equal(await page.locator('.secret[data-role]').count(), 0, 'secret hidden before tap');
+      await page.waitForTimeout(GAP);
+      await click('show');
+      const role = await page.getAttribute('.secret', 'data-role');
+      seen.push({ role, word: role === 'civ' ? await page.textContent('#secret-word') : null, text: await page.textContent('.secret') });
+      if (i === 0) await shot(role === 'imp' ? '3-imposter' : '3-word');
+      await page.waitForTimeout(GAP);
+      await click('next');
+    }
+    return seen;
+  }
+  async function revealImposter() { await click('askreveal'); await click('revealyes'); }
+
+  // 1. ברירות מחדל + סיבוב מלא על מכשיר אחד
+  const P = ['דנה', 'יוסי', 'נועה', 'איתי'];
+  await page.goto(URL);
+  await shot('1-home');
+  await setup(P, 1);
+  let g = await game();
+  assert.equal(g.timerOn, false, 'timer off by default');
+  assert.equal(g.hint, true, 'hint on by default');
+  assert.equal(g.sound, true, 'sound on by default');
+  await click('sound');
+  assert.equal((await game()).sound, false, 'sound can be switched off');
+  await page.goto(URL);
+  assert.equal((await game()).sound, false, 'sound choice is remembered');
+  await goto('setup');
+  await click('sound');
+  assert.equal(await page.locator('[data-k="time"]').count(), 0, 'no minutes stepper while timer off');
+  await shot('2-setup');
+  await goto('cats');
+  await shot('2b-cats');
+  await click('start');
+  let seen = await reveal(P);
+  g = await game();
+  assert.equal(seen.filter(s => s.role === 'imp').length, 1, 'exactly one imposter');
+  assert.deepEqual([...new Set(seen.filter(s => s.role === 'civ').map(s => s.word))], [g.round.word], 'all others see the same word');
+  const impCard = seen.find(s => s.role === 'imp').text;
+  assert.ok(impCard.includes('רמז') && impCard.includes(g.round.cat.name), 'imposter gets the hint');
+  assert.ok(!impCard.includes(g.round.word), 'imposter never sees the word');
+
+  // אחרי האחרון: "התחל משחק", ורק אז מוצג מי פותח
+  assert.equal(g.screen, 'ready');
+  assert.equal(await page.locator('#starter').count(), 0, 'opener not shown before start');
+  await shot('4-ready');
+  await click('begin');
+  await page.waitForSelector('#starter[data-done]'); // ההגרלה מסתיימת
+  g = await game();
+  assert.equal(g.screen, 'discuss');
+  assert.equal(await page.textContent('#starter'), P[g.round.starter], 'opener is shown');
+  assert.equal(await page.locator('#timer').count(), 0, 'no timer unless chosen');
+  assert.equal(await page.locator('[data-a="vote"], [data-a="accuse"]').count(), 0, 'no suspect marking step');
+  await shot('5-discuss');
+
+  // חשיפה: אפשר להתחרט, ואז רואים מי המתחזה ומה המילה
+  await click('askreveal');
+  await click('close');
+  assert.equal((await game()).screen, 'discuss', 'cancel keeps the round going');
+  await revealImposter();
+  g = await game();
+  assert.equal(g.screen, 'result');
+  assert.equal(await page.textContent('#imp-names'), P[g.round.imps[0]]);
+  assert.equal(await page.textContent('#result-word'), g.round.word);
+  assert.deepEqual(g.scores, {}, 'no points until the group decides');
+  await shot('6-reveal');
+
+  // ניקוד אופציונלי: הקבוצה ניצחה → נקודה לכל שחקן רגיל, פעם אחת בלבד
+  await page.click('[data-a="win"][data-v="civ"]');
+  assert.equal(await page.locator('[data-a="win"]').count(), 0, 'winner can be chosen once');
+  g = await game();
+  const imp1 = g.round.imps[0];
+  P.forEach((n, i) => assert.equal(g.scores[n] || 0, i === imp1 ? 0 : 1, 'civ scoring ' + n));
+  assert.equal(await page.locator('.score-row').count(), 4);
+  await shot('7-scored');
+
+  // 2. סיבוב שני: מילה חדשה, המתחזה ניצח → 2 נקודות
+  const prev = g.round.word;
+  await click('start');
+  await reveal(P);
+  await click('begin');
+  await revealImposter();
+  g = await game();
+  assert.notEqual(g.round.word, prev, 'no word repeat');
+  const before = { ...g.scores }, imp2 = g.round.imps[0];
+  await page.click('[data-a="win"][data-v="imp"]');
+  g = await game();
+  P.forEach((n, i) => assert.equal(g.scores[n] || 0, (before[n] || 0) + (i === imp2 ? 2 : 0), 'imp scoring ' + n));
+
+  // 3. סיבוב שלישי בלי לסמן מנצח — הניקוד לא משתנה
+  await click('start');
+  await reveal(P);
+  await click('begin');
+  await revealImposter();
+  const kept = (await game()).scores;
+  await click('start');
+  assert.deepEqual((await game()).scores, kept, 'skipping the winner leaves scores alone');
+
+  // 4. שמירה: רענון באמצע חלוקת הכרטיסים, במסך "התחל משחק" ובדיון
+  await page.waitForTimeout(GAP);
+  await page.dblclick('[data-a="show"]');
+  g = await game();
+  assert.equal(g.round.turn, 0, 'double tap does not skip a player');
+  assert.equal(g.round.shown, true, 'double tap leaves the card open');
+  await page.waitForTimeout(GAP);
+  await page.dblclick('[data-a="next"]');
+  g = await game();
+  assert.equal(g.round.turn, 1);
+  assert.equal(g.round.shown, false, 'double tap on hide does not reveal the next player');
+  const mid = g.round;
+  await page.goto(URL);
+  g = await game();
+  assert.equal(g.screen, 'reveal', 'round restored after reload');
+  assert.equal(g.round.word, mid.word);
+  assert.deepEqual(g.round.imps, mid.imps);
+  assert.equal(g.round.turn, 1, 'same player turn after reload');
+  await reveal(P, 1);
+  await page.goto(URL);
+  assert.equal((await game()).screen, 'ready', 'ready screen restored');
+  await click('begin');
+  await page.goto(URL);
+  g = await game();
+  assert.equal(g.screen, 'discuss');
+  assert.equal(await page.textContent('#starter'), P[g.round.starter], 'same opener after reload');
+  await revealImposter();
+  await page.goto(URL);
+  g = await game();
+  assert.equal(g.screen, 'result', 'result restored');
+  assert.deepEqual(g.scores, kept, 'scores persist');
+  await goto('setup');
+  await goto('home');
+  await goto('scores');
+  await shot('8-scores');
+  await click('reset');
+  await click('close');
+  assert.ok(Object.keys((await game()).scores).length > 0, 'cancel keeps scores');
+  await click('reset');
+  await click('resetyes');
+  assert.deepEqual((await game()).scores, {}, 'reset clears scores');
+
+  // 5. 7 שחקנים, 3 מתחזים, בלי רמז, עם הגבלת זמן
+  const P7 = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז'];
+  await setup(P7, 3);
+  assert.ok(await page.isDisabled('[data-k="imp"][data-v="1"]'), 'max imposters for 7 is 3');
+  await click('hint');
+  await click('timer');
+  assert.equal(await page.locator('[data-k="time"]').count(), 2, 'minutes stepper appears with timer');
+  await goto('cats');
+  await click('start');
+  seen = await reveal(P7);
+  const imps7 = seen.filter(s => s.role === 'imp');
+  assert.equal(imps7.length, 3);
+  assert.ok(imps7.every(s => s.text.includes('אין רמז') && !s.text.includes('קטגוריה')), 'no hint when switched off');
+  assert.ok(imps7.every(s => s.text.includes('עוד 2 מתחזים')), 'imposters told how many others');
+  await click('begin');
+  const t0 = (await game()).round.left;
+  assert.equal(t0, 180);
+  await page.waitForTimeout(2200);
+  const t1 = (await game()).round.left;
+  assert.ok(t0 - t1 >= 1 && t0 - t1 <= 3, 'timer ticks');
+  await click('pause');
+  await page.waitForTimeout(1400);
+  assert.equal((await game()).round.left, t1, 'timer pauses');
+  await page.goto(URL);
+  assert.equal((await game()).round.paused, true, 'timer comes back paused after reload');
+  await click('pause');
+  await page.evaluate(() => { window.__game.round.left = 1; });
+  await page.waitForTimeout(1600);
+  assert.ok((await text()).includes('נגמר הזמן'), 'time-up message');
+  await shot('5b-timer');
+  await revealImposter();
+  g = await game();
+  assert.ok((await page.textContent('.result-banner')).includes('המתחזים היו'), 'plural wording');
+  const names7 = await page.textContent('#imp-names');
+  g.round.imps.forEach(i => assert.ok(names7.includes(P7[i])));
+  await page.click('[data-a="win"][data-v="imp"]');
+  g = await game();
+  g.round.imps.forEach(i => assert.equal(g.scores[P7[i]], 2));
+  assert.equal(Object.keys(g.scores).length, 3);
+
+  // 6. קלט בעייתי: שמות כפולים, מינימום שחקנים, בלי קטגוריות, שם עם HTML
+  await setup(['<b>x</b>', 'רון', 'רון'], 1);
+  assert.equal(await page.locator('[data-a="rm"]:not([disabled])').count(), 0, 'cannot go below 3');
+  await goto('cats');
+  await click('start');
+  g = await game();
+  assert.equal(g.screen, 'setup');
+  assert.ok(g.error.includes('אותו שם'));
+  await page.fill('input[data-i="2"]', 'גל');
+  await goto('cats');
+  await click('allcats');
+  assert.ok(await page.isDisabled('[data-a="start"]'), 'no categories = cannot start');
+  await page.click('[data-a="cat"][data-v="food"]');
+  await click('start');
+  g = await game();
+  assert.equal(g.round.cat.id, 'food', 'word from chosen category');
+  assert.equal(await page.locator('.pass-name b').count(), 0, 'names are escaped');
+
+  // 7. הוגנות: המתחזה והפותח מוגרלים בסיכוי שווה; מילים לא חוזרות עד שהמאגר נגמר
+  const stats = await page.evaluate(() => {
+    const G = window.__game, app = document.getElementById('app');
+    const press = a => { app.innerHTML = `<button data-a="${a}"></button>`; app.firstChild.click(); };
+    const n = window.CATEGORIES.find(c => c.id === 'food').words.length;
+    const words = [G.round.word];
+    for (let i = 1; i < n; i++) { press('start'); words.push(G.round.word); }
+    G.players = ['a', 'b', 'c', 'd', 'e']; G.imposters = 1;
+    const imp = [0, 0, 0, 0, 0], first = [0, 0, 0, 0, 0];
+    let same = 0;
+    for (let i = 0; i < 3000; i++) {
+      press('start'); imp[G.round.imps[0]]++;
+      press('begin'); first[G.round.starter]++;
+      if (G.round.starter === G.round.imps[0]) same++;
+    }
+    return { n, uniq: new Set(words).size, imp, first, same };
+  });
+  assert.equal(stats.uniq, stats.n, 'no repeats until pool exhausted');
+  stats.imp.forEach(c => assert.ok(c > 510 && c < 690, 'fair imposter draw: ' + stats.imp));
+  stats.first.forEach(c => assert.ok(c > 510 && c < 690, 'fair opener draw: ' + stats.first));
+  assert.ok(stats.same > 510 && stats.same < 690, 'opener is independent of the imposter: ' + stats.same);
+
+  // 8. חוקים + שלמות מאגר המילים
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(URL);
+  await click('rules');
+  assert.ok(await page.isVisible('.sheet'));
+  await shot('9-rules');
+  await click('close');
+  assert.ok(await page.isHidden('#modal'));
+  const data = await page.evaluate(() => window.CATEGORIES.map(c => ({ id: c.id, n: c.words.length, dup: c.words.length - new Set(c.words).size })));
+  data.forEach(c => { assert.ok(c.n >= 20, c.id + ' has >=20 words'); assert.equal(c.dup, 0, c.id + ' has duplicates'); });
+  const cross = await page.evaluate(() => { const all = window.CATEGORIES.flatMap(c => c.words); return all.filter((w, i) => all.indexOf(w) !== i); });
+  assert.deepEqual(cross, [], 'no word appears in two categories');
+
+  // 9. התקנה כאפליקציה: מניפסט תקין, אייקונים קיימים, והמשחק עובד בלי רשת
+  const fs = require('fs'), http = require('http'), root = path.resolve(__dirname, '..');
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.dir, 'rtl');
+  manifest.icons.forEach(i => assert.ok(fs.statSync(path.join(root, i.src)).size > 1000, 'icon exists: ' + i.src));
+  assert.ok(manifest.icons.some(i => i.sizes === '512x512' && i.purpose === 'maskable'));
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const assets = [...sw.matchAll(/'([\w./-]+\.(?:html|css|js|png|woff2|webmanifest))'/g)].map(m => m[1]);
+  assert.ok(assets.length >= 20, 'service worker lists the game files');
+  assets.forEach(a => assert.ok(fs.existsSync(path.join(root, a)), 'cached file exists: ' + a));
+  fs.readdirSync(path.join(root, 'fonts')).filter(f => f.endsWith('.woff2')).forEach(f => assert.ok(assets.includes('fonts/' + f), 'font cached: ' + f));
+  const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', png: 'image/png', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
+  const server = http.createServer((req, res) => {
+    const f = path.join(root, decodeURIComponent(req.url.split('?')[0].replace(/\/$/, '/index.html')));
+    if (!f.startsWith(root) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': types[f.split('.').pop()] || 'application/octet-stream' });
+    fs.createReadStream(f).pipe(res);
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const web = 'http://127.0.0.1:' + server.address().port + '/';
+  const p2 = await ctx.newPage();
+  p2.on('pageerror', e => errors.push('web: ' + e.message));
+  await p2.goto(web);
+  await p2.evaluate(() => navigator.serviceWorker.ready);
+  await p2.waitForFunction(() => navigator.serviceWorker.controller);
+  assert.equal(await p2.evaluate(async () => (await caches.keys()).length), 1, 'files cached for offline');
+  server.close(); server.closeAllConnections && server.closeAllConnections();
+  await ctx.setOffline(true);
+  await p2.reload();
+  await p2.click('[data-a="go"][data-v="setup"]');
+  await p2.click('[data-a="go"][data-v="cats"]');
+  await p2.click('[data-a="start"]');
+  assert.equal(await p2.evaluate(() => window.__game.screen), 'reveal', 'game runs offline');
+  assert.equal(await p2.evaluate(() => document.fonts.check('700 40px Karantina')), true, 'fonts load offline');
+  await ctx.setOffline(false);
+  await p2.close();
+
+  assert.deepEqual(errors, [], 'no console errors');
+  await browser.close();
+  console.log('✅ כל הבדיקות עברו (' + data.reduce((s, c) => s + c.n, 0) + ' מילים ב-' + data.length + ' קטגוריות)');
+})().catch(e => { console.error('❌', e); process.exit(1); });
