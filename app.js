@@ -159,7 +159,7 @@
     var hasScores = Object.keys(S.scores).length > 0;
     return '<section class="screen center">' +
       '<div class="grow"></div>' +
-      '<div class="logo">🕵️</div>' +
+      '<div class="hero">' + logoSvg() + '<span class="stamp">סודי ביותר</span></div>' +
       '<h1>ה<span class="accent">מתחזה</span></h1>' +
       '<p class="sub">כולם מכירים את המילה הסודית.<br>חוץ מאחד. מי המתחזה?</p>' +
       '<div class="grow"></div>' +
@@ -175,12 +175,12 @@
     var rows = S.players.map(function (p, i) {
       return '<div class="player-row"><span class="num">' + (i + 1) + '</span>' +
         '<input type="text" maxlength="16" data-i="' + i + '" value="' + esc(p) + '" placeholder="שחקן ' + (i + 1) + '" autocomplete="off" enterkeyhint="next">' +
-        '<button class="x-btn" data-a="rm" data-v="' + i + '" aria-label="הסרת שחקן"' + (n <= MIN_PLAYERS ? ' disabled' : '') + '>✕</button></div>';
+        '<button class="x-btn" data-a="rm" data-v="' + i + '" aria-label="הסרת שחקן"' + (n <= MIN_PLAYERS ? ' disabled' : '') + '>×</button></div>';
     }).join('');
     return '<section class="screen">' +
-      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="home" aria-label="חזרה">→</button><h2>שחקנים (' + n + ')</h2></div>' +
+      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="home" aria-label="חזרה">' + icon('back') + '</button><h2>שחקנים (' + n + ')</h2></div>' +
       '<div class="panel">' + rows +
-      '<button class="btn secondary" data-a="add"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>+ הוספת שחקן</button></div>' +
+      '<button class="btn secondary add-btn" data-a="add"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' + icon('plus') + 'הוספת שחקן</button></div>' +
       '<div class="panel">' +
       setting('מתחזים', 'עד ' + maxImposters() + ' לפי מספר השחקנים', stepper('imp', S.imposters, S.imposters <= 1, S.imposters >= maxImposters())) +
       setting('זמן דיון', 'דקות לסיבוב', stepper('time', S.timerMin ? S.timerMin + ' דק׳' : 'ללא', S.timerMin <= 0, S.timerMin >= 10)) +
@@ -205,25 +205,25 @@
     var tiles = CATS.map(function (c) {
       var on = S.cats.indexOf(c.id) !== -1;
       return '<button class="cat' + (on ? ' on' : '') + '" data-a="cat" data-v="' + c.id + '" aria-pressed="' + on + '">' +
-        '<span class="em">' + c.icon + '</span>' + esc(c.name) + '<small>' + c.words.length + ' מילים</small></button>';
+        icon(c.id) + '<span>' + esc(c.name) + '</span><small>' + c.words.length + ' מילים</small></button>';
     }).join('');
     return '<section class="screen">' +
-      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="setup" aria-label="חזרה">→</button><h2>קטגוריות</h2>' +
-      '<button class="icon-btn" style="width:auto;padding:0 14px;font-size:.95rem;font-weight:700" data-a="allcats">' + (all ? 'נקה הכול' : 'בחר הכול') + '</button></div>' +
+      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="setup" aria-label="חזרה">' + icon('back') + '</button><h2>קטגוריות</h2>' +
+      '<button class="icon-btn" data-a="allcats">' + (all ? 'נקה הכול' : 'בחר הכול') + '</button></div>' +
       '<div class="cats">' + tiles + '</div>' +
       '<p class="err">' + esc(S.error) + '</p>' +
       '<div class="grow"></div>' +
-      '<button class="btn sticky" data-a="start"' + (S.cats.length ? '' : ' disabled') + '>התחילו לשחק 🎬</button>' +
+      '<button class="btn sticky" data-a="start"' + (S.cats.length ? '' : ' disabled') + '>פתחו את התיק</button>' +
       '</section>';
   };
 
   V.reveal = function () {
     var r = S.round, ns = S.players, i = r.turn, name = ns[i];
-    var head = '<p class="progress">שחקן ' + (i + 1) + ' מתוך ' + ns.length + '</p>';
+    var head = '<p class="fileno">שחקן ' + (i + 1) + ' מתוך ' + ns.length + '</p>';
     if (!r.shown) {
       return '<section class="screen center">' + head +
         '<p class="sub">העבירו את המכשיר אל</p><div class="pass-name">' + esc(name) + '</div>' +
-        '<div class="secret"><span class="em">🤫</span><p class="sub">ודאו שאף אחד אחר לא מציץ</p></div>' +
+        '<div class="secret closed" data-tab="חסוי">' + xl('nopeek') + '<p class="sub" style="color:var(--ink)">ודאו שאף אחד אחר לא מציץ</p></div>' +
         '<div class="grow"></div>' +
         '<button class="btn" data-a="show">אני ' + esc(name) + ' — הצג לי</button></section>';
     }
@@ -231,11 +231,11 @@
     var card;
     if (isImp(i)) {
       var mates = r.imps.length > 1 ? '<p class="sub">יש עוד ' + (r.imps.length - 1 === 1 ? 'מתחזה אחד' : (r.imps.length - 1) + ' מתחזים') + ' במשחק</p>' : '';
-      card = '<div class="secret imp" data-role="imp"><span class="em">🕵️</span><div class="big">אתה המתחזה!</div>' +
-        (S.hint ? '<span class="tag">רמז — קטגוריה: ' + r.cat.icon + ' ' + esc(r.cat.name) + '</span>' : '<p class="sub">אין רמז. הקשיבו טוב לאחרים.</p>') +
+      card = '<div class="secret imp" data-role="imp" data-tab="תיק אישי">' + xl('mask') + '<div class="stamp">אתה המתחזה!</div>' +
+        (S.hint ? '<span class="tag">רמז — קטגוריה: ' + icon(r.cat.id) + esc(r.cat.name) + '</span>' : '<p class="sub">אין רמז. הקשיבו טוב לאחרים.</p>') +
         mates + '</div>';
     } else {
-      card = '<div class="secret word" data-role="civ"><span class="tag">' + r.cat.icon + ' ' + esc(r.cat.name) + '</span>' +
+      card = '<div class="secret word" data-role="civ" data-tab="תיק אישי"><span class="tag">' + icon(r.cat.id) + esc(r.cat.name) + '</span>' +
         '<p class="sub">המילה הסודית</p><div class="big" id="secret-word">' + esc(r.word) + '</div></div>';
     }
     return '<section class="screen center">' + head + '<div class="pass-name">' + esc(name) + '</div>' + card +
@@ -247,24 +247,24 @@
     var r = S.round, over = S.timerMin && r.left === 0;
     var timer = S.timerMin
       ? '<div class="timer' + (r.left <= 10 ? ' low' : '') + '" id="timer">' + fmt(r.left) + '</div>' +
-        (over ? '<p class="err">נגמר הזמן! מצביעים.</p>' : '<button class="btn secondary" style="width:auto;padding:12px 28px" data-a="pause">' + (r.paused ? '▶ המשך' : '⏸ השהה') + '</button>')
-      : '<div class="logo">💬</div>';
+        (over ? '<p class="err">נגמר הזמן! מצביעים.</p>' : '<button class="btn secondary small" data-a="pause">' + (r.paused ? icon('play') + 'המשך' : icon('pause') + 'השהה') + '</button>')
+      : xl('talk');
     return '<section class="screen center">' +
       '<h2>זמן דיון</h2>' +
       '<p class="sub">כל אחד בתורו אומר מילה אחת שקשורה למילה הסודית.<br>לא ברור מדי — המתחזה מקשיב!</p>' +
       '<div class="panel" style="width:100%"><h3>מתחיל/ה את הסבב</h3><div class="pass-name" style="font-size:2rem">' + esc(S.players[r.starter]) + '</div></div>' +
       '<div class="grow"></div>' + timer + '<div class="grow"></div>' +
-      '<button class="btn" data-a="go" data-v="vote">להצבעה 🗳️</button></section>';
+      '<button class="btn" data-a="go" data-v="vote">' + icon('ballot') + 'להצבעה</button></section>';
   };
 
   V.vote = function () {
     var r = S.round, need = r.imps.length;
     var list = S.players.map(function (n, i) {
       var on = r.votes.indexOf(i) !== -1;
-      return '<button class="vote' + (on ? ' on' : '') + '" data-a="vote" data-v="' + i + '" aria-pressed="' + on + '"><span>' + esc(n) + '</span><span class="mark">👈 חשוד</span></button>';
+      return '<button class="vote' + (on ? ' on' : '') + '" data-a="vote" data-v="' + i + '" aria-pressed="' + on + '"><span>' + esc(n) + '</span><span class="stamp">חשוד</span></button>';
     }).join('');
     return '<section class="screen">' +
-      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="discuss" aria-label="חזרה לדיון">→</button><h2>הצבעה</h2></div>' +
+      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="discuss" aria-label="חזרה לדיון">' + icon('back') + '</button><h2>הצבעה</h2></div>' +
       '<p class="sub">ספרו עד שלוש והצביעו יחד. סמנו את ' + (need === 1 ? 'מי שקיבל הכי הרבה קולות' : need + ' השחקנים שקיבלו הכי הרבה קולות') + '.</p>' +
       '<div class="vote-list">' + list + '</div>' +
       '<div class="grow"></div>' +
@@ -275,9 +275,9 @@
     var r = S.round, many = r.imps.length > 1;
     var who = r.imps.map(function (i) { return esc(S.players[i]); }).join(' ו');
     return '<section class="screen center">' +
-      '<div class="logo">😱</div><h2>נתפס' + (many ? 'ו' : '') + '!</h2>' +
+      xl('print') + '<h2>נתפס' + (many ? 'ו' : '') + '!</h2>' +
       '<p class="sub">' + who + ' — ' + (many ? 'אתם המתחזים' : 'המתחזה') + '.<br>הזדמנות אחרונה: נחשו בקול את המילה הסודית.</p>' +
-      '<div class="secret"><p class="sub">רק אחרי הניחוש —</p><button class="btn secondary" style="width:auto" data-a="peek">' + (r.peek ? esc(r.word) : 'הצג את המילה') + '</button></div>' +
+      '<div class="secret" data-tab="המילה"><p class="sub">רק אחרי הניחוש —</p><button class="btn secondary small" data-a="peek">' + (r.peek ? esc(r.word) : 'הצג את המילה') + '</button></div>' +
       '<div class="grow"></div>' +
       '<div class="btn-row" style="width:100%"><button class="btn good" data-a="guess" data-v="1">ניחוש נכון</button>' +
       '<button class="btn danger" data-a="guess" data-v="0">ניחוש שגוי</button></div></section>';
@@ -292,27 +292,27 @@
     };
     var imps = r.imps.map(function (i) { return esc(S.players[i]); }).join(', ');
     return '<section class="screen">' +
-      '<div class="result-banner ' + (civ ? 'civ' : 'imp') + '" data-winner="' + o.winner + '"><div class="em">' + (civ ? '🎉' : '🕵️') + '</div>' +
-      '<h2>' + (civ ? 'הקבוצה ניצחה!' : (r.imps.length > 1 ? 'המתחזים ניצחו!' : 'המתחזה ניצח!')) + '</h2>' +
-      '<p class="sub" style="color:#fff;opacity:.85">' + reasons[o.reason] + '</p></div>' +
+      '<div class="result-banner ' + (civ ? 'civ' : 'imp') + '" data-winner="' + o.winner + '">' + xl(civ ? 'cup' : 'mask') + '<h2>' + (civ ? 'הקבוצה ניצחה!' : (r.imps.length > 1 ? 'המתחזים ניצחו!' : 'המתחזה ניצח!')) + '</h2>' +
+      '<p class="sub">' + reasons[o.reason] + '</p></div>' +
       '<div class="panel">' +
       '<div class="kv"><span>' + (r.imps.length > 1 ? 'המתחזים' : 'המתחזה') + '</span><b>' + imps + '</b></div>' +
       '<div class="kv"><span>המילה הסודית</span><b>' + esc(r.word) + '</b></div>' +
-      '<div class="kv"><span>קטגוריה</span><b>' + r.cat.icon + ' ' + esc(r.cat.name) + '</b></div></div>' +
+      '<div class="kv"><span>קטגוריה</span><b>' + icon(r.cat.id) + esc(r.cat.name) + '</b></div></div>' +
       '<div class="panel"><h3>ניקוד</h3>' + scoreRows(r.deltas) + '</div>' +
       '<div class="grow"></div>' +
-      '<button class="btn" data-a="start">סיבוב נוסף 🔁</button>' +
+      '<button class="btn" data-a="start">' + icon('again') + 'סיבוב נוסף</button>' +
       '<button class="btn secondary" data-a="go" data-v="setup">שינוי שחקנים והגדרות</button></section>';
   };
+
+  function xl(name) { return icon(name).replace('class="ic ', 'class="ic ic-xl '); }
 
   function scoreRows(deltas) {
     var list = Object.keys(S.scores).map(function (n) { return { n: n, p: S.scores[n] }; });
     S.players.forEach(function (n) { if (n.trim() && !(n in S.scores)) list.push({ n: n, p: 0 }); });
     list.sort(function (a, b) { return b.p - a.p; });
     if (!list.length) return '<p class="sub">עדיין אין ניקוד</p>';
-    var medals = ['🥇', '🥈', '🥉'];
     return list.map(function (x, i) {
-      return '<div class="score-row"><span class="rank">' + (medals[i] || i + 1) + '</span><span class="nm">' + esc(x.n) + '</span>' +
+      return '<div class="score-row"><span class="rank r' + (i + 1) + '">' + (i + 1) + '</span><span class="nm">' + esc(x.n) + '</span>' +
         (deltas && deltas[x.n] ? '<span class="delta">+' + deltas[x.n] + '</span>' : '') +
         '<span class="pts">' + x.p + '</span></div>';
     }).join('');
@@ -320,7 +320,7 @@
 
   V.scores = function () {
     return '<section class="screen">' +
-      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="home" aria-label="חזרה">→</button><h2>טבלת ניקוד</h2></div>' +
+      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="home" aria-label="חזרה">' + icon('back') + '</button><h2>טבלת ניקוד</h2></div>' +
       '<div class="panel">' + scoreRows(null) + '</div><div class="grow"></div>' +
       '<button class="btn danger" data-a="reset">איפוס ניקוד</button></section>';
   };
