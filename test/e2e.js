@@ -320,6 +320,26 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await p2.waitForFunction(() => navigator.serviceWorker.controller);
   assert.equal(await p2.evaluate(async () => (await caches.keys()).length), 1, 'files cached for offline');
   assert.equal(await p2.locator('#update').count(), 0, 'no update notice on first install');
+  // התקנה למסך הבית: כפתור במסך הבית, הסבר לפי סוג המכשיר, ונעלם כשהמשחק כבר מותקן
+  assert.equal(await page.locator('[data-a="install"]').count(), 0, 'no install button when opened as a file');
+  await p2.click('[data-a="install"]');
+  assert.ok((await p2.innerText('.sheet')).includes('שלוש הנקודות'), 'android install steps');
+  await p2.click('[data-a="close"]');
+  const iosCtx = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, serviceWorkers: 'block', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+  const ip = await iosCtx.newPage();
+  ip.on('pageerror', e => errors.push('ios: ' + e.message));
+  await ip.goto(web);
+  assert.equal(await ip.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'home fits a small iPhone with the install button');
+  await ip.click('[data-a="install"]');
+  const iosText = await ip.innerText('.sheet');
+  assert.ok(iosText.includes('השיתוף') && iosText.includes('הוסף למסך הבית'), 'iphone install steps');
+  if (process.env.SHOTS) await ip.screenshot({ path: path.join(process.env.SHOTS, 'install-ios.png') });
+  await ip.click('[data-a="close"]');
+  if (process.env.SHOTS) await ip.screenshot({ path: path.join(process.env.SHOTS, 'install-home.png') });
+  await ip.addInitScript(() => { Object.defineProperty(navigator, 'standalone', { get: () => true }); });
+  await ip.reload();
+  assert.equal(await ip.locator('[data-a="install"]').count(), 0, 'no install button inside the installed app');
+  await iosCtx.close();
   // מדמים גרסה חדשה באתר: המכשיר מוריד אותה ומציע לעדכן
   await p2.reload();
   await p2.click('[data-a="go"][data-v="setup"]');
