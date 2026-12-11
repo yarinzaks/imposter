@@ -73,6 +73,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.equal(await page.locator('#starter').count(), 0, 'opener not shown before start');
   await shot('4-ready');
   await click('begin');
+  await page.waitForSelector('#starter[data-done]'); // ההגרלה מסתיימת
   g = await game();
   assert.equal(g.screen, 'discuss');
   assert.equal(await page.textContent('#starter'), P[g.round.starter], 'opener is shown');

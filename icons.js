@@ -47,7 +47,10 @@
     play: { f: 'M16 10 L37 24 L16 38Z' },
     pause: { x: '<path class="i" style="stroke-width:5" d="M17 11 v26 M31 11 v26"/>' },
     again: { i: 'M39 24 a15 15 0 1 1 -5 -11.200 M35 5 v8.500 h-8.500' },
-    plus: { i: 'M24 10 v28 M10 24 h28' }
+    plus: { i: 'M24 10 v28 M10 24 h28' },
+    clock: { t: 'M24 8 a17 17 0 1 0 .1 0Z', i: 'M24 8 a17 17 0 1 0 .1 0Z M24 15 v10 l7 5 M19 3.5 h10 M24 3.5 v4.5 M37.500 10.500 l3 3' },
+    bulb: { t: 'M24 5 a13 13 0 0 0 -7 24 v4 h14 v-4 a13 13 0 0 0 -7 -24Z', i: 'M24 5 a13 13 0 0 0 -7 24 v4 h14 v-4 a13 13 0 0 0 -7 -24Z M19 38 h10 M21 43 h6 M20 22 l4 -4 l4 4 M24 18 v15' },
+    people: { t: 'M17 9 a6.500 6.500 0 1 0 .1 0Z M5 40 a12 12 0 0 1 24 0Z', i: 'M17 9 a6.500 6.500 0 1 0 .1 0Z M5 40 a12 12 0 0 1 24 0Z M31 12 a5.500 5.500 0 1 1 0 11 M34 29 a11 11 0 0 1 9 11 h-8' }
   };
 
   window.icon = function (name, tint) {
@@ -62,19 +65,24 @@
       '</g></svg>';
   };
 
-  // סמל המשחק: דמות מקורית — כובע רחב שוליים, מסכת עיניים וצווארון מעיל
+  // סמל המשחק: דמות מקורית שמציצה מאחורי מסכה על מקל
   window.logoSvg = function () {
     return '<svg class="logo-svg" viewBox="0 0 120 120" role="img" aria-label="המתחזה">' +
-      '<g class="t" transform="translate(4 4)"><path d="M32 47 C31 24 41 13 52 16 q8 3 16 0 C79 13 89 24 88 47Z"/><path d="M12 52 q48 -17 96 0 q-48 15 -96 0Z"/></g>' +
-      '<path class="p" d="M36 56 C36 86 48 99 60 99 C72 99 84 86 84 56Z"/>' +
-      '<path class="i" d="M36 58 C36 86 48 99 60 99 C72 99 84 86 84 58"/>' +
-      '<path class="i" d="M32 47 C31 24 41 13 52 16 q8 3 16 0 C79 13 89 24 88 47"/>' +
-      '<path class="f" d="M32.500 38 q27.500 -9 55 0 l.500 9 q-28 -8 -56 0Z"/>' +
-      '<path class="i" d="M12 52 q48 -17 96 0 q-48 15 -96 0Z"/>' +
-      '<path class="f" d="M38 65 q22 -8 44 0 q0 11 -10 12 q-8 1 -12 -5.500 q-4 6.500 -12 5.500 q-10 -1 -10 -12Z"/>' +
-      '<ellipse class="p" cx="50" cy="69" rx="4.500" ry="2.600"/><ellipse class="p" cx="70" cy="69" rx="4.500" ry="2.600"/>' +
-      '<path class="i" d="M53 87 q8 4.500 15 -2.500"/>' +
-      '<path class="i" d="M38 91 L20 114 M82 91 L100 114 M45 99 L60 113 L75 99 M34 97 l9 10 M86 97 l-9 10"/>' +
+      '<path class="c-navy" transform="translate(3 3)" d="M20 118 C22 98 40 93 60 93 C80 93 98 98 100 118Z"/>' +
+      '<path class="i" d="M20 118 C22 98 40 93 60 93 C80 93 98 98 100 118"/>' +
+      '<path class="i" d="M52 95 l8 9 l8 -9"/>' +
+      '<circle class="p i" cx="60" cy="66" r="29"/>' +
+      '<path class="c-navy" transform="translate(3 2)" d="M35 47 C35 20 85 20 85 47Z"/>' +
+      '<path class="i" d="M35 47 C35 20 85 20 85 47Z"/>' +
+      '<path class="c-mustard i" d="M35.500 40 h49 l.500 7 h-50Z"/>' +
+      '<path class="i" style="stroke-width:5" d="M25 48 h70"/>' +
+      '<ellipse class="f" cx="73" cy="65" rx="3.600" ry="4.600"/>' +
+      '<path class="i" d="M66 55 q7 -5 14 -1"/>' +
+      '<path class="i" d="M53 83 q9 6 18 -3"/>' +
+      '<g class="held"><path class="i" style="stroke-width:4" d="M31 72 L17 108"/>' +
+      '<path class="c-red" transform="translate(2.500 2.500)" d="M26 58 q17 -9 35 -1 q3 14 -12 16 q-18 3 -23 -15Z"/>' +
+      '<path class="i" d="M26 58 q17 -9 35 -1 q3 14 -12 16 q-18 3 -23 -15Z"/>' +
+      '<ellipse class="p i" cx="45" cy="64.500" rx="6" ry="3.600"/></g>' +
       '</svg>';
   };
 })();

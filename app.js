@@ -186,7 +186,7 @@
       '<p class="sub">כולם מכירים את המילה הסודית.<br>חוץ מאחד. מי המתחזה?</p>' +
       '<div class="grow"></div>' +
       '<div class="stack" style="width:100%">' +
-      '<button class="btn" data-a="go" data-v="setup">משחק חדש</button>' +
+      '<button class="btn" data-a="go" data-v="setup">' + icon('play') + 'משחק חדש</button>' +
       '<button class="btn secondary" data-a="rules">איך משחקים?</button>' +
       (hasScores ? '<button class="btn secondary" data-a="go" data-v="scores">טבלת ניקוד</button>' : '') +
       '</div></section>';
@@ -200,22 +200,22 @@
         '<button class="x-btn" data-a="rm" data-v="' + i + '" aria-label="הסרת שחקן"' + (n <= MIN_PLAYERS ? ' disabled' : '') + '>×</button></div>';
     }).join('');
     return '<section class="screen">' +
-      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="home" aria-label="חזרה">' + icon('back') + '</button><h2>שחקנים (' + n + ')</h2></div>' +
+      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="home" aria-label="חזרה">' + icon('back') + '</button><h2>שחקנים <span class="count">' + n + '</span></h2></div>' +
       '<div class="panel">' + rows +
       '<button class="btn secondary add-btn" data-a="add"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' + icon('plus') + 'הוספת שחקן</button></div>' +
       '<div class="panel">' +
-      setting('מתחזים', 'עד ' + maxImposters() + ' לפי מספר השחקנים', stepper('imp', S.imposters, S.imposters <= 1, S.imposters >= maxImposters())) +
-      setting('הגבלת זמן', 'שעון עצר לדיון — לא חובה', '<button class="switch' + (S.timerOn ? ' on' : '') + '" data-a="timer" role="switch" aria-checked="' + S.timerOn + '" aria-label="הגבלת זמן"></button>') +
-      (S.timerOn ? setting('זמן דיון', 'דקות לסיבוב', stepper('time', S.timerMin + ' דק׳', S.timerMin <= 1, S.timerMin >= 10)) : '') +
-      setting('רמז למתחזה', 'המתחזה רואה את הקטגוריה של המילה', '<button class="switch' + (S.hint ? ' on' : '') + '" data-a="hint" role="switch" aria-checked="' + S.hint + '" aria-label="רמז למתחזה"></button>') +
+      setting('mask', 'מתחזים', 'עד ' + maxImposters() + ' לפי מספר השחקנים', stepper('imp', S.imposters, S.imposters <= 1, S.imposters >= maxImposters())) +
+      setting('clock', 'הגבלת זמן', 'שעון עצר לדיון — לא חובה', '<button class="switch' + (S.timerOn ? ' on' : '') + '" data-a="timer" role="switch" aria-checked="' + S.timerOn + '" aria-label="הגבלת זמן"></button>') +
+      (S.timerOn ? setting('', 'זמן דיון', 'דקות לסיבוב', stepper('time', S.timerMin + ' דק׳', S.timerMin <= 1, S.timerMin >= 10)) : '') +
+      setting('bulb', 'רמז למתחזה', 'המתחזה רואה את הקטגוריה של המילה', '<button class="switch' + (S.hint ? ' on' : '') + '" data-a="hint" role="switch" aria-checked="' + S.hint + '" aria-label="רמז למתחזה"></button>') +
       '</div>' +
       '<p class="err">' + esc(S.error) + '</p>' +
       '<div class="grow"></div>' +
       '<button class="btn" data-a="go" data-v="cats">המשך לבחירת קטגוריות</button>' +
       '</section>';
   };
-  function setting(label, hint, control) {
-    return '<div class="setting"><div><div class="label">' + label + '</div><div class="hint">' + hint + '</div></div>' + control + '</div>';
+  function setting(ic, label, hint, control) {
+    return '<div class="setting">' + (ic ? icon(ic) : '<span class="ic"></span>') + '<div class="grow"><div class="label">' + label + '</div><div class="hint">' + hint + '</div></div>' + control + '</div>';
   }
   function stepper(key, val, minOff, maxOff) {
     return '<div class="stepper"><button data-a="step" data-k="' + key + '" data-v="-1"' + (minOff ? ' disabled' : '') + ' aria-label="פחות">−</button>' +
@@ -270,9 +270,9 @@
     return '<section class="screen center">' +
       '<div class="grow"></div>' + xl('mask') +
       '<h2>כולם ראו את הכרטיס</h2>' +
-      '<p class="sub">הניחו את המכשיר במרכז.<br>בלחיצה תוגרל זהות השחקן שפותח את הסבב.</p>' +
+      '<p class="sub">הניחו את המכשיר במרכז.<br>בלחיצה נגריל מי פותח את הסבב.</p>' +
       '<div class="grow"></div>' +
-      '<button class="btn" data-a="begin">התחל משחק</button></section>';
+      '<button class="btn" data-a="begin">' + icon('play') + 'התחל משחק</button></section>';
   };
 
   V.discuss = function () {
@@ -282,8 +282,8 @@
         (over ? '<p class="err">נגמר הזמן!</p>' : '<button class="btn secondary small" data-a="pause">' + (r.paused ? icon('play') + 'המשך' : icon('pause') + 'השהה') + '</button>')
       : xl('talk');
     return '<section class="screen center">' +
-      '<p class="fileno">ראשון בסבב</p>' +
-      '<div class="pass-name" id="starter">' + esc(S.players[r.starter]) + '</div>' +
+      '<div class="panel opener"><p class="fileno">ראשון בסבב</p>' +
+      '<div class="pass-name" id="starter">' + esc(S.players[r.starter]) + '</div></div>' +
       '<p class="sub">כל אחד בתורו אומר מילה אחת שקשורה למילה הסודית.<br>אל תהיו ברורים מדי — ' + (many ? 'המתחזים מקשיבים!' : 'המתחזה מקשיב!') + '</p>' +
       '<div class="grow"></div>' + timer + '<div class="grow"></div>' +
       '<p class="sub">סיימתם לדון והחלטתם במי אתם חושדים?</p>' +
@@ -343,9 +343,43 @@
       '<button class="btn" data-a="close">הבנתי</button></div>';
   }
 
+  var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // הגרלת הפותח: השמות מתחלפים במהירות ונעצרים על מי שהוגרל
+  function roulette() {
+    var el = document.getElementById('starter'), r = S.round;
+    if (!el) return;
+    if (calm) { el.dataset.done = '1'; return; }
+    var n = 0, names = S.players;
+    el.classList.add('rolling');
+    var t = setInterval(function () {
+      if (!el.isConnected) return clearInterval(t);
+      n++;
+      if (n < 16) { el.textContent = names[(r.starter + n) % names.length]; return; }
+      clearInterval(t);
+      el.textContent = names[r.starter];
+      el.classList.remove('rolling'); el.classList.add('landed');
+      el.dataset.done = '1';
+      vibrate(60);
+    }, 75);
+  }
+
+  function confetti() {
+    if (calm) return;
+    var box = document.createElement('div'), cols = ['#f6b42c', '#fff3d6', '#1b2748', '#57c4ad'], h = '';
+    box.className = 'confetti'; box.setAttribute('aria-hidden', 'true');
+    for (var k = 0; k < 26; k++) {
+      h += '<i style="left:' + rand(100) + '%;background:' + cols[k % 4] + ';animation-delay:' + rand(500) + 'ms;animation-duration:' + (1100 + rand(900)) + 'ms;width:' + (7 + rand(8)) + 'px;height:' + (10 + rand(10)) + 'px;--r:' + (rand(720) - 360) + 'deg"></i>';
+    }
+    box.innerHTML = h;
+    document.body.appendChild(box);
+    setTimeout(function () { box.remove(); }, 2700);
+  }
+
   var lastScreen = null;
   function render() {
     app.innerHTML = V[S.screen]();
+    document.body.dataset.screen = S.screen; // כל שלב במשחק מקבל צבע רקע משלו
     // אנימציית כניסה רק במעבר בין מסכים, לא בכל לחיצה
     if (S.screen !== lastScreen) app.firstElementChild.classList.add('enter');
     lastScreen = S.screen;
@@ -400,6 +434,7 @@
       r.paused = false;
       vibrate(40);
       go('discuss');
+      roulette();
     },
     askreveal: function () {
       var many = S.round.imps.length > 1;
@@ -415,6 +450,7 @@
       S.round.deltas = {};
       vibrate([80, 60, 80]);
       go('result');
+      confetti();
     },
     win: function (v) { award(v); },
     reset: function () {
