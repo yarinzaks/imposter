@@ -253,7 +253,11 @@
   function installed() {
     return navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
   }
-  function canInstall() { return /^https?:$/.test(location.protocol) && !installed(); }
+  // הדפדפן זוכר שהמשחק כבר הותקן (או שביקשו לא להציע שוב), כדי שההצעה לא תחזור
+  var INSTALL_KEY = 'hamitchaze.installed';
+  function installDone() { try { return localStorage.getItem(INSTALL_KEY) === '1'; } catch (e) { return false; } }
+  function markInstalled() { try { localStorage.setItem(INSTALL_KEY, '1'); } catch (e) {} }
+  function canInstall() { return /^https?:$/.test(location.protocol) && !installed() && !installDone(); }
 
   function installSheet() {
     var steps;
@@ -274,7 +278,8 @@
       '<h2>התקנה למסך הבית</h2>' +
       '<ol>' + steps + '</ol>' +
       '<p class="sub">אחרי ההתקנה המשחק עובד גם בלי אינטרנט ומתעדכן לבד.</p>' +
-      '<button class="btn" data-a="close">הבנתי</button></div>';
+      '<button class="btn" data-a="close">הבנתי</button>' +
+      '<button class="link" data-a="installed">כבר התקנתי, לא להציג שוב</button></div>';
   }
   var SHARE = '<svg class="share-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -282,9 +287,9 @@
     e.preventDefault(); installEvent = e;
     if (S.screen === 'home') render();
   });
-  window.addEventListener('appinstalled', function () { installEvent = null; if (S.screen === 'home') render(); });
+  window.addEventListener('appinstalled', function () { installEvent = null; markInstalled(); if (S.screen === 'home') render(); });
 
-  var VERSION = '1.2'; // מוצג במסך הבית. מעלים יחד עם הגרסה ב-sw.js בכל עדכון
+  var VERSION = '1.3'; // מוצג במסך הבית. מעלים יחד עם הגרסה ב-sw.js בכל עדכון
 
   V.home = function () {
     var hasScores = Object.keys(S.scores).length > 0;
@@ -298,8 +303,7 @@
       '<button class="btn" data-a="go" data-v="setup">' + icon('play') + 'משחק חדש</button>' +
       '<button class="btn secondary" data-a="rules">איך משחקים?</button>' +
       (hasScores ? '<button class="btn secondary" data-a="go" data-v="scores">טבלת ניקוד</button>' : '') +
-      (canInstall() ? '<button class="btn secondary" data-a="install">' + icon('plus') + 'התקנה למסך הבית</button>' : '') +
-      '</div><p class="ver">גרסה ' + VERSION + '</p></section>';
+      '</div><p class="ver">' + (canInstall() ? '<button class="link" data-a="install">התקנה למסך הבית</button> · ' : '') + 'גרסה ' + VERSION + '</p></section>';
   };
 
   V.setup = function () {
@@ -505,12 +509,13 @@
       save(); go(v);
     },
     rules: function () { modal.innerHTML = rulesSheet(); modal.hidden = false; },
+    installed: function () { markInstalled(); A.close(); render(); },
     install: function () {
       // באנדרואיד הדפדפן נותן חלון התקנה מוכן. באייפון אין דבר כזה, אז מסבירים בשלבים.
       if (installEvent) {
         var ev = installEvent; installEvent = null;
         ev.prompt();
-        if (ev.userChoice) ev.userChoice.then(function () { render(); }, function () {});
+        if (ev.userChoice) ev.userChoice.then(function (c) { if (c && c.outcome === 'accepted') markInstalled(); render(); }, function () {});
         return;
       }
       modal.innerHTML = installSheet(); modal.hidden = false;
