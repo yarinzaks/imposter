@@ -289,7 +289,32 @@
   });
   window.addEventListener('appinstalled', function () { installEvent = null; markInstalled(); if (S.screen === 'home') render(); });
 
-  var VERSION = '1.4'; // מוצג במסך הבית. מעלים יחד עם הגרסה ב-sw.js בכל עדכון
+  var VERSION = '1.4';
+  // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
+  var NEWS = [
+    'מעל 100 מילים בכל אחת מהקטגוריות: מצחיק ומביך, טיפוסים, בילויים ומסיבות, גס ושובב.',
+    'אחרי כל עדכון תקבלו הודעה קצרה כזאת על מה שהשתנה.'
+  ];
+  var VER_KEY = 'hamitchaze.ver';
+
+  function newsSheet() {
+    return '<div class="sheet" role="dialog" aria-modal="true" aria-label="מה חדש">' +
+      '<h2>מה חדש?</h2><p class="sub">גרסה ' + VERSION + '</p>' +
+      '<ul class="news">' + NEWS.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>' +
+      '<button class="btn" data-a="close">יאללה, לשחק</button></div>';
+  }
+  // מציגים רק למי שכבר שיחק בגרסה קודמת, ורק במסך הבית כדי לא להפריע לסיבוב
+  function whatsNew(returning) {
+    var last = null;
+    try { last = localStorage.getItem(VER_KEY); } catch (e) { return; }
+    if (last === VERSION) return;
+    if (last || returning) {
+      if (S.screen !== 'home') return; // נציג בפעם הבאה שפותחים במסך הבית
+      modal.innerHTML = newsSheet(); modal.hidden = false;
+    }
+    try { localStorage.setItem(VER_KEY, VERSION); } catch (e) {}
+  }
+ // מוצג במסך הבית. מעלים יחד עם הגרסה ב-sw.js בכל עדכון
 
   V.home = function () {
     var hasScores = Object.keys(S.scores).length > 0;
@@ -643,8 +668,11 @@
     document.body.appendChild(bar);
   }
 
+  var returning = false;
+  try { returning = !!localStorage.getItem('hamitchaze.v1'); } catch (e) {}
   load();
   render();
+  whatsNew(returning);
   if (S.screen === 'discuss') runTimer();
   window.__game = S; // לבדיקות
 })();
