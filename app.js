@@ -289,7 +289,7 @@
   });
   window.addEventListener('appinstalled', function () { installEvent = null; markInstalled(); if (S.screen === 'home') render(); });
 
-  var VERSION = '1.3'; // מוצג במסך הבית. מעלים יחד עם הגרסה ב-sw.js בכל עדכון
+  var VERSION = '1.4'; // מוצג במסך הבית. מעלים יחד עם הגרסה ב-sw.js בכל עדכון
 
   V.home = function () {
     var hasScores = Object.keys(S.scores).length > 0;
