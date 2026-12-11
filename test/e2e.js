@@ -336,6 +336,15 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   if (process.env.SHOTS) await ip.screenshot({ path: path.join(process.env.SHOTS, 'install-ios.png') });
   await ip.click('[data-a="close"]');
   if (process.env.SHOTS) await ip.screenshot({ path: path.join(process.env.SHOTS, 'install-home.png') });
+  await ip.click('[data-a="install"]');
+  await ip.click('[data-a="installed"]');
+  assert.equal(await ip.locator('[data-a="install"]').count(), 0, 'install offer gone after "already installed"');
+  await ip.reload();
+  assert.equal(await ip.locator('[data-a="install"]').count(), 0, 'and it stays gone');
+  if (process.env.SHOTS) await ip.screenshot({ path: path.join(process.env.SHOTS, 'install-gone.png') });
+  await ip.evaluate(() => localStorage.removeItem('hamitchaze.installed'));
+  await ip.reload();
+  assert.equal(await ip.locator('[data-a="install"]').count(), 1);
   await ip.addInitScript(() => { Object.defineProperty(navigator, 'standalone', { get: () => true }); });
   await ip.reload();
   assert.equal(await ip.locator('[data-a="install"]').count(), 0, 'no install button inside the installed app');
