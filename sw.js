@@ -1,6 +1,6 @@
 // Service Worker: שומר את קבצי המשחק במכשיר כדי שיעבוד גם בלי אינטרנט.
 // כשמשנים קובץ במשחק — מעלים את מספר הגרסה כדי שהמכשירים יתעדכנו.
-const CACHE = 'hamitchaze-v4';
+const CACHE = 'hamitchaze-v5';
 const ASSETS = [
   './', 'index.html', 'style.css', 'app.js', 'words.js', 'icons.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
@@ -11,7 +11,7 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {

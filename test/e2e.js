@@ -303,9 +303,11 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assets.forEach(a => assert.ok(fs.existsSync(path.join(root, a)), 'cached file exists: ' + a));
   fs.readdirSync(path.join(root, 'fonts')).filter(f => f.endsWith('.woff2')).forEach(f => assert.ok(assets.includes('fonts/' + f), 'font cached: ' + f));
   const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', png: 'image/png', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
+  let bumped = false;
   const server = http.createServer((req, res) => {
     const f = path.join(root, decodeURIComponent(req.url.split('?')[0].replace(/\/$/, '/index.html')));
     if (!f.startsWith(root) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    if (bumped && f.endsWith('sw.js')) { res.writeHead(200, { 'Content-Type': 'text/javascript' }); return res.end(fs.readFileSync(f, 'utf8').replace(/hamitchaze-v\d+/, 'hamitchaze-next')); }
     res.writeHead(200, { 'Content-Type': types[f.split('.').pop()] || 'application/octet-stream' });
     fs.createReadStream(f).pipe(res);
   });
@@ -317,12 +319,27 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await p2.evaluate(() => navigator.serviceWorker.ready);
   await p2.waitForFunction(() => navigator.serviceWorker.controller);
   assert.equal(await p2.evaluate(async () => (await caches.keys()).length), 1, 'files cached for offline');
-  server.close(); server.closeAllConnections && server.closeAllConnections();
-  await ctx.setOffline(true);
+  assert.equal(await p2.locator('#update').count(), 0, 'no update notice on first install');
+  // מדמים גרסה חדשה באתר: המכשיר מוריד אותה ומציע לעדכן
   await p2.reload();
   await p2.click('[data-a="go"][data-v="setup"]');
   await p2.click('[data-a="go"][data-v="cats"]');
   await p2.click('[data-a="start"]');
+  const wordBefore = await p2.evaluate(() => window.__game.round.word);
+  bumped = true;
+  await p2.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+  await p2.waitForSelector('#update');
+  assert.ok((await p2.innerText('#update')).includes('גרסה חדשה'), 'update notice shown');
+  await Promise.all([p2.waitForNavigation(), p2.click('#update button')]);
+  assert.equal(await p2.evaluate(() => window.__game.screen), 'reveal', 'update keeps the round going');
+  assert.equal(await p2.evaluate(() => window.__game.round.word), wordBefore, 'same secret word after updating');
+  assert.deepEqual(await p2.evaluate(() => caches.keys()), ['hamitchaze-next'], 'old version cleared after update');
+  assert.equal(await p2.locator('#update').count(), 0, 'notice gone after updating');
+  server.close(); server.closeAllConnections && server.closeAllConnections();
+  await ctx.setOffline(true);
+  await p2.reload();
+  await p2.click('[data-a="show"]');
+  assert.ok(await p2.evaluate(() => window.__game.round.shown), 'card opens offline');
   assert.equal(await p2.evaluate(() => window.__game.screen), 'reveal', 'game runs offline');
   assert.equal(await p2.evaluate(() => document.fonts.check('700 40px Karantina')), true, 'fonts load offline');
   await ctx.setOffline(false);

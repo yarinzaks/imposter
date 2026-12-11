@@ -561,7 +561,28 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) A.close(); });
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
+    try {
+      var sw = navigator.serviceWorker;
+      var hadVersion = !!sw.controller; // בהתקנה ראשונה אין מה לעדכן
+      sw.register('sw.js').then(function (reg) {
+        // אפליקציה שנשארת פתוחה ברקע בודקת אם יש גרסה חדשה בכל חזרה אליה
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') reg.update().catch(function () {});
+        });
+      }).catch(function () {});
+      sw.addEventListener('controllerchange', function () { if (hadVersion) showUpdate(); });
+    } catch (e) {}
+  }
+
+  // גרסה חדשה ירדה למכשיר: מציעים לטעון אותה. המשחק נשמר, כך שגם באמצע סיבוב לא הולך כלום לאיבוד.
+  function showUpdate() {
+    if (document.getElementById('update')) return;
+    var bar = document.createElement('div');
+    bar.id = 'update';
+    bar.setAttribute('role', 'status');
+    bar.innerHTML = '<span>יש גרסה חדשה של המשחק</span><button type="button">עדכון</button>';
+    bar.querySelector('button').addEventListener('click', function () { save(); location.reload(); });
+    document.body.appendChild(bar);
   }
 
   load();
