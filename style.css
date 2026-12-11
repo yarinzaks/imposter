@@ -347,3 +347,5 @@ body[data-screen="result"] .screen.enter .result-banner { animation: drop .5s cu
 #update button { font: 900 1rem var(--body); padding: 8px 16px; border: 0; border-radius: 10px; background: #f6b42c; color: #1c1a17; cursor: pointer; }
 
 .ver { margin: 4px 0 0; font-size: .8rem; opacity: .55; text-align: center; }
+
+.share-ic { width: 1.25em; height: 1.25em; vertical-align: -.25em; }

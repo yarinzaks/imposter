@@ -244,7 +244,47 @@
 
   var V = {};
 
-  var VERSION = '1.1'; // מוצג במסך הבית. מעלים יחד עם הגרסה ב-sw.js בכל עדכון
+  // ----- התקנה למסך הבית -----
+  var installEvent = null;
+  var UA = navigator.userAgent || '';
+  var IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+  var IOS_OTHER = IOS && /CriOS|FxiOS|EdgiOS|FBAN|FBAV|Instagram|Line\//.test(UA); // דפדפן שאינו Safari
+
+  function installed() {
+    return navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  }
+  function canInstall() { return /^https?:$/.test(location.protocol) && !installed(); }
+
+  function installSheet() {
+    var steps;
+    if (IOS_OTHER) {
+      steps = '<li>באייפון ההתקנה עובדת רק מ־<b>Safari</b>.</li>' +
+        '<li>העתיקו את הקישור של הדף הזה.</li>' +
+        '<li>פתחו את Safari, הדביקו את הקישור, ולחצו שם שוב על "התקנה למסך הבית".</li>';
+    } else if (IOS) {
+      steps = '<li>לחצו על כפתור <b>השיתוף</b> ' + SHARE + ' בסרגל של Safari.</li>' +
+        '<li>גללו למטה ובחרו <b>"הוסף למסך הבית"</b>.</li>' +
+        '<li>לחצו <b>"הוסף"</b> למעלה. המשחק יופיע כאייקון במסך הבית.</li>';
+    } else {
+      steps = '<li>לחצו על <b>שלוש הנקודות ⋮</b> בפינת הדפדפן.</li>' +
+        '<li>בחרו <b>"הוסף למסך הבית"</b> או <b>"התקן אפליקציה"</b>.</li>' +
+        '<li>אשרו. המשחק יופיע כאייקון במסך הבית.</li>';
+    }
+    return '<div class="sheet" role="dialog" aria-modal="true" aria-label="התקנה למסך הבית">' +
+      '<h2>התקנה למסך הבית</h2>' +
+      '<ol>' + steps + '</ol>' +
+      '<p class="sub">אחרי ההתקנה המשחק עובד גם בלי אינטרנט ומתעדכן לבד.</p>' +
+      '<button class="btn" data-a="close">הבנתי</button></div>';
+  }
+  var SHARE = '<svg class="share-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); installEvent = e;
+    if (S.screen === 'home') render();
+  });
+  window.addEventListener('appinstalled', function () { installEvent = null; if (S.screen === 'home') render(); });
+
+  var VERSION = '1.2'; // מוצג במסך הבית. מעלים יחד עם הגרסה ב-sw.js בכל עדכון
 
   V.home = function () {
     var hasScores = Object.keys(S.scores).length > 0;
@@ -258,6 +298,7 @@
       '<button class="btn" data-a="go" data-v="setup">' + icon('play') + 'משחק חדש</button>' +
       '<button class="btn secondary" data-a="rules">איך משחקים?</button>' +
       (hasScores ? '<button class="btn secondary" data-a="go" data-v="scores">טבלת ניקוד</button>' : '') +
+      (canInstall() ? '<button class="btn secondary" data-a="install">' + icon('plus') + 'התקנה למסך הבית</button>' : '') +
       '</div><p class="ver">גרסה ' + VERSION + '</p></section>';
   };
 
@@ -464,6 +505,16 @@
       save(); go(v);
     },
     rules: function () { modal.innerHTML = rulesSheet(); modal.hidden = false; },
+    install: function () {
+      // באנדרואיד הדפדפן נותן חלון התקנה מוכן. באייפון אין דבר כזה, אז מסבירים בשלבים.
+      if (installEvent) {
+        var ev = installEvent; installEvent = null;
+        ev.prompt();
+        if (ev.userChoice) ev.userChoice.then(function () { render(); }, function () {});
+        return;
+      }
+      modal.innerHTML = installSheet(); modal.hidden = false;
+    },
     close: function () { modal.hidden = true; modal.innerHTML = ''; },
     add: function () {
       if (S.players.length < MAX_PLAYERS) S.players.push('');
