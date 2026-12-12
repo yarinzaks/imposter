@@ -266,7 +266,7 @@
         '<li>העתיקו את הקישור של הדף הזה.</li>' +
         '<li>פתחו את Safari, הדביקו את הקישור, ולחצו שם שוב על "התקנה למסך הבית".</li>';
     } else if (IOS) {
-      steps = '<li>לחצו על כפתור <b>השיתוף</b> ' + SHARE + ' בסרגל של Safari.</li>' +
+      steps = '<li>לחצו על כפתור <b>השיתוף</b> ' + SHARE + ' ב־Safari. אם לא רואים אותו, לחצו על <b>שלוש הנקודות ⋯</b> ואז על <b>"שיתוף"</b>.</li>' +
         '<li>גללו למטה ובחרו <b>"הוסף למסך הבית"</b>.</li>' +
         '<li>לחצו <b>"הוסף"</b> למעלה. המשחק יופיע כאייקון במסך הבית.</li>';
     } else {
@@ -289,11 +289,28 @@
   });
   window.addEventListener('appinstalled', function () { installEvent = null; markInstalled(); if (S.screen === 'home') render(); });
 
-  var VERSION = '1.4';
+  // ----- שיתוף לחברים -----
+  var SHARE_URL = 'https://yarinzaks.github.io/imposter/';
+  var SHARE_MSG = 'המתחזה - משחק חברה לטלפון אחד 🎭\n' +
+    'כולם רואים מילה סודית, חוץ מאחד. צריך לגלות מי המתחזה.\n' +
+    'חינם ובלי הרשמה. פותחים את הקישור, ואפשר גם ללחוץ שם על "התקנה למסך הבית" כדי לשמור כאפליקציה:';
+
+  function shareSheet() {
+    return '<div class="sheet" role="dialog" aria-modal="true" aria-label="שיתוף לחברים">' +
+      '<h2>שיתוף לחברים</h2>' +
+      '<p class="sub">שולחים את הקישור, והחברים יכולים לשחק ולהתקין אצלם.</p>' +
+      '<a class="btn good" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(SHARE_MSG + '\n' + SHARE_URL) + '">שליחה בוואטסאפ</a>' +
+      '<input class="linkbox" readonly dir="ltr" value="' + SHARE_URL + '" aria-label="הקישור למשחק">' +
+      '<button class="btn secondary" data-a="copylink">העתקת הקישור</button>' +
+      '<button class="link" data-a="close">סגירה</button></div>';
+  }
+  function openShare() { modal.innerHTML = shareSheet(); modal.hidden = false; }
+
+  var VERSION = '1.5';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
-    'מעל 100 מילים בכל אחת מהקטגוריות: מצחיק ומביך, טיפוסים, בילויים ומסיבות, גס ושובב.',
-    'אחרי כל עדכון תקבלו הודעה קצרה כזאת על מה שהשתנה.'
+    'כפתור חדש במסך הבית: שיתוף לחברים. שולחים להם את המשחק בוואטסאפ בלחיצה.',
+    'הסבר ההתקנה באייפון עודכן ל־Safari החדש.'
   ];
   var VER_KEY = 'hamitchaze.ver';
 
@@ -326,8 +343,11 @@
       '<div class="grow"></div>' +
       '<div class="stack" style="width:100%">' +
       '<button class="btn" data-a="go" data-v="setup">' + icon('play') + 'משחק חדש</button>' +
-      '<button class="btn secondary" data-a="rules">איך משחקים?</button>' +
-      (hasScores ? '<button class="btn secondary" data-a="go" data-v="scores">טבלת ניקוד</button>' : '') +
+      (hasScores
+        ? '<div class="btn-row"><button class="btn secondary" data-a="rules">איך משחקים?</button>' +
+          '<button class="btn secondary" data-a="go" data-v="scores">טבלת ניקוד</button></div>'
+        : '<button class="btn secondary" data-a="rules">איך משחקים?</button>') +
+      '<button class="btn secondary" data-a="share">' + icon('share') + 'שיתוף לחברים</button>' +
       '</div><p class="ver">' + (canInstall() ? '<button class="link" data-a="install">התקנה למסך הבית</button> · ' : '') + 'גרסה ' + VERSION + '</p></section>';
   };
 
@@ -534,6 +554,29 @@
       save(); go(v);
     },
     rules: function () { modal.innerHTML = rulesSheet(); modal.hidden = false; },
+    share: function () {
+      // בטלפון נפתח חלון השיתוף של המכשיר (וואטסאפ, הודעות וכו'). בלי זה - חלון משלנו.
+      if (navigator.share) {
+        try {
+          navigator.share({ title: 'המתחזה', text: SHARE_MSG + '\n' + SHARE_URL })
+            .catch(function (e) { if (!e || e.name !== 'AbortError') openShare(); });
+          return;
+        } catch (e) {}
+      }
+      openShare();
+    },
+    copylink: function (v, el) {
+      var done = function () { el.textContent = 'הקישור הועתק'; };
+      var manual = function () {
+        var box = modal.querySelector('.linkbox');
+        if (!box) return;
+        box.focus(); box.select();
+        try { if (document.execCommand('copy')) return done(); } catch (e) {}
+        el.textContent = 'סמנו את הקישור והעתיקו';
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(SHARE_URL).then(done, manual);
+      else manual();
+    },
     installed: function () { markInstalled(); A.close(); render(); },
     install: function () {
       // באנדרואיד הדפדפן נותן חלון התקנה מוכן. באייפון אין דבר כזה, אז מסבירים בשלבים.

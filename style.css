@@ -356,3 +356,18 @@ body[data-screen="result"] .screen.enter .result-banner { animation: drop .5s cu
 .news { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; line-height: 1.5; }
 .news li { position: relative; padding-inline-start: 22px; }
 .news li::before { content: ''; position: absolute; inset-inline-start: 2px; top: .55em; width: 9px; height: 9px; border-radius: 50%; background: var(--red, #ee6248); border: 2px solid var(--ink); }
+
+/* שיתוף לחברים */
+a.btn { text-decoration: none; }
+.btn-row .btn { flex: 1; min-width: 0; padding-inline: 8px; }
+.linkbox { width: 100%; padding: 12px 14px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); font: 700 .95rem var(--body); text-align: center; }
+
+/* מסך בית במסכים נמוכים (למשל Safari עם הסרגלים): הכול נכנס בלי גלילה */
+@media (max-height: 600px) {
+  body[data-screen="home"] .logo-svg { width: 104px; height: 104px; }
+  body[data-screen="home"] .hero::before { inset: -36px; }
+  body[data-screen="home"] .hero .stamp { left: -58px; top: -2px; font-size: 1rem; }
+  body[data-screen="home"] h1 { font-size: 4.2rem; }
+  body[data-screen="home"] .btn { min-height: 50px; padding-block: 10px; }
+  body[data-screen="home"] .stack { gap: 12px; }
+}
